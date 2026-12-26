@@ -16,8 +16,8 @@ Updated after each stage so the run can resume cleanly after an interruption.
 | 1 | Decode, encode, audio passthrough, jobs, logs, CLI | PASS | `docs/reports/stage-1.md` | 60/60 QA passed (38 S0 + 22 S1), HARD GATE cleared |
 | 2 | Core video & audio enhancement | PASS | `docs/reports/stage-2.md` | 14/14 QA passed; samples saved (awaiting visual approval) |
 | 3 | Reference colour matching, LUTs, grading, profiles | PASS | `docs/reports/stage-3.md` | 30/30 QA passed; samples saved (awaiting visual approval) |
-| 4 | Tracking, stabilise, reframe, export presets | IN_PROGRESS | — | |
-| 5 | Folder batch, queue, resume, auto QA engine | PENDING | — | |
+| 4 | Tracking, stabilise, reframe, export presets | PASS | `docs/reports/stage-4.md` | 22/22 QA passed; OpenCV 5.1 detector caveat noted |
+| 5 | Folder batch, queue, resume, auto QA engine | IN_PROGRESS | — | |
 | 6 | Desktop app (Tauri 2 + React) | PENDING | — | |
 | 7 | Multi-person, compression, lens, echo reduction | PENDING | — | |
 | 8 | Subject separation, depth, bokeh, relighting | PENDING | — | |
