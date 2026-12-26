@@ -1,0 +1,195 @@
+{
+  "phase": 2,
+  "runs": [
+    {
+      "tag": "vid_480x864_vfr",
+      "note": "real footage",
+      "status": "completed",
+      "frames_in": 220,
+      "frames_out": 220,
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sample_rate_out": 48000,
+      "duration_delta_s": 0.03,
+      "timings_s": {
+        "analysis": 3.229,
+        "stream_process_encode": 55.3883,
+        "audio_mux": 0.9422,
+        "total": 59.9876
+      },
+      "processing_fps": 3.97,
+      "peak_vram_mb": 572.0,
+      "peak_sys_ram_gb": 12.79,
+      "intermediate_disk_mb": 2.83,
+      "border_detected": true,
+      "active_rect": [
+        0,
+        112,
+        480,
+        640
+      ],
+      "encoder_used": "h264_nvenc",
+      "fallback_from": null,
+      "motion_comp_residual_src": 3.2498,
+      "motion_comp_residual_out": 3.2983,
+      "quality_src": {
+        "p1_avg": 34.6,
+        "p50_avg": 220.7,
+        "p99_avg": 251.8,
+        "highlight_clip_pct": 23.562,
+        "noise_sigma": 0.354,
+        "sharpness_laplacian": 50.07
+      },
+      "quality_out": {
+        "p1_avg": 22.8,
+        "p50_avg": 208.2,
+        "p99_avg": 228.4,
+        "highlight_clip_pct": 0.0,
+        "noise_sigma": 0.357,
+        "sharpness_laplacian": 79.52
+      },
+      "guardrail_notes": [
+        "highlight_p99_max (250) soft knee engaged (active p99 avg=252.50)."
+      ],
+      "restoration_reasons": [
+        "Deblock enabled (8x8 blocking_ratio=1.286 > 1.06).",
+        "Adaptive temporal denoise enabled (hqdn3d=1.0:0.8:3.2:2.4, noise_sigma=0.357)."
+      ],
+      "issues": [],
+      "comparisons": {
+        "sbs_video": "E:\\CreatorEngine\\output\\compare_phase2\\vid_480x864_vfr_original_vs_p2.mp4",
+        "crop_face_200pct": "E:\\CreatorEngine\\output\\compare_phase2\\vid_480x864_vfr_crop_face_200pct.png"
+      }
+    },
+    {
+      "tag": "whatsapp_848x480_cfr",
+      "note": "real footage",
+      "status": "completed",
+      "frames_in": 329,
+      "frames_out": 329,
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sample_rate_out": 48000,
+      "duration_delta_s": 0.092,
+      "timings_s": {
+        "analysis": 2.8534,
+        "stream_process_encode": 82.8695,
+        "audio_mux": 0.7539,
+        "total": 86.8245
+      },
+      "processing_fps": 3.97,
+      "peak_vram_mb": 681.0,
+      "peak_sys_ram_gb": 12.89,
+      "intermediate_disk_mb": 6.37,
+      "border_detected": false,
+      "active_rect": [
+        0,
+        0,
+        848,
+        480
+      ],
+      "encoder_used": "h264_nvenc",
+      "fallback_from": null,
+      "motion_comp_residual_src": 10.8085,
+      "motion_comp_residual_out": 12.0285,
+      "quality_src": {
+        "p1_avg": 32.09,
+        "p50_avg": 126.64,
+        "p99_avg": 252.82,
+        "highlight_clip_pct": 10.045,
+        "noise_sigma": 0.637,
+        "sharpness_laplacian": 69.04
+      },
+      "quality_out": {
+        "p1_avg": 23.36,
+        "p50_avg": 127.82,
+        "p99_avg": 232.45,
+        "highlight_clip_pct": 0.0,
+        "noise_sigma": 0.782,
+        "sharpness_laplacian": 115.54
+      },
+      "guardrail_notes": [
+        "median_luma_range capped softly (ev=+0.022): active-area p99 avg already 251.69.",
+        "highlight_p99_max (250) soft knee engaged (active p99 avg=251.69)."
+      ],
+      "restoration_reasons": [
+        "Deblock enabled (8x8 blocking_ratio=1.069 > 1.06).",
+        "Adaptive temporal denoise enabled (hqdn3d=1.08:0.82:3.33:2.4, noise_sigma=0.618)."
+      ],
+      "issues": [],
+      "comparisons": {
+        "sbs_video": "E:\\CreatorEngine\\output\\compare_phase2\\whatsapp_848x480_cfr_original_vs_p2.mp4",
+        "crop_face_200pct": "E:\\CreatorEngine\\output\\compare_phase2\\whatsapp_848x480_cfr_crop_face_200pct.png"
+      }
+    },
+    {
+      "tag": "synth_1080p_30fps",
+      "note": "SYNTHETIC 1080p (no real 1080p portrait supplied)",
+      "status": "completed",
+      "frames_in": 120,
+      "frames_out": 120,
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sample_rate_out": 48000,
+      "duration_delta_s": 0.1,
+      "timings_s": {
+        "analysis": 9.5061,
+        "stream_process_encode": 127.163,
+        "audio_mux": 0.6878,
+        "total": 137.7535
+      },
+      "processing_fps": 0.94,
+      "peak_vram_mb": 759.0,
+      "peak_sys_ram_gb": 13.5,
+      "intermediate_disk_mb": 7.88,
+      "border_detected": false,
+      "active_rect": [
+        0,
+        0,
+        1920,
+        1080
+      ],
+      "encoder_used": "h264_nvenc",
+      "fallback_from": null,
+      "motion_comp_residual_src": 2.4039,
+      "motion_comp_residual_out": 2.1037,
+      "quality_src": {
+        "p1_avg": 29.0,
+        "p50_avg": 143.5,
+        "p99_avg": 222.0,
+        "highlight_clip_pct": 0.0,
+        "noise_sigma": 0.599,
+        "sharpness_laplacian": 349.0
+      },
+      "quality_out": {
+        "p1_avg": 35.0,
+        "p50_avg": 116.4,
+        "p99_avg": 197.2,
+        "highlight_clip_pct": 0.0,
+        "noise_sigma": 0.685,
+        "sharpness_laplacian": 395.25
+      },
+      "guardrail_notes": [],
+      "restoration_reasons": [
+        "Deblock enabled (8x8 blocking_ratio=2.819 > 1.06).",
+        "Adaptive temporal denoise enabled (hqdn3d=1.07:0.81:3.3:2.4, noise_sigma=0.589)."
+      ],
+      "issues": []
+    }
+  ],
+  "feature_combo_test": {
+    "tag": "vid_subject_lock_plus_window_light",
+    "status": "completed",
+    "frames_in": 220,
+    "frames_out": 220,
+    "frame_count_exact": true,
+    "timings_s": {
+      "analysis": 6.7569,
+      "stream_process_encode": 71.8175,
+      "audio_mux": 0.9204,
+      "total": 79.8791
+    },
+    "processing_fps": 3.06,
+    "output": "E:\\CreatorEngine\\output\\compare_phase2\\vid_subject_lock_window_light.mp4"
+  }
+}

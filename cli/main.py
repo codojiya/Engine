@@ -26,6 +26,7 @@ from engine.media.hashes import sha256_file
 from engine.media.probe import probe_media
 from engine.planner.auto_plan import build_auto_plan
 from engine.planner.plan import EnhancementPlan
+from engine.pipeline.runner import PipelineOptions, run_canonical_pipeline
 from engine.quality.qa_check import verify_output
 from engine.tracking.subject import SubjectTracker, detect_faces, get_detector_status
 
@@ -402,13 +403,23 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("-o", "--out", default=None)
     pr.add_argument("--encoder", default="h264_nvenc")
 
-    pproc = sub.add_parser("process", help="End-to-end: analyze, plan, track, segmented enhance, mux, verify")
+    pproc = sub.add_parser("process", help="Canonical Phase 2 streaming pipeline (VFR-safe, zero-PNG)")
     pproc.add_argument("file")
     pproc.add_argument("-o", "--out", default=None)
-    pproc.add_argument("--enable-basic", action="store_true", help="Enable basic exposure/WB/denoise/sharpen/audio cleanup")
+    pproc.add_argument("--preset", default=r"E:\CreatorEngine\data\presets\clean_grade.json")
+    pproc.add_argument("--enable-basic", action="store_true", help="Alias keeping Clean Grade + restoration + audio enabled")
+    pproc.add_argument("--disable-clean-grade", action="store_true")
+    pproc.add_argument("--disable-restoration", action="store_true")
+    pproc.add_argument("--disable-audio-cleanup", action="store_true")
+    pproc.add_argument("--enable-deblur", action="store_true", help="Confidence-gated motion deblur")
+    pproc.add_argument("--lighting", default="none", choices=["none", "window", "soft_studio", "directional_fill", "balanced_ambient"])
+    pproc.add_argument("--lighting-strength", type=float, default=0.30)
+    pproc.add_argument("--subject-lock", action="store_true", help="Enable smooth subject follow + stabilization")
+    pproc.add_argument("--reframe", default="source", choices=["source", "9:16", "16:9"])
+    pproc.add_argument("--sample-stride", type=int, default=4)
     pproc.add_argument("--encoder", default="h264_nvenc")
-    pproc.add_argument("--segment-s", type=float, default=2.0)
-    pproc.add_argument("--overlap-s", type=float, default=0.25)
+    pproc.add_argument("--cq", type=int, default=None)
+    pproc.add_argument("--keep-temp", action="store_true")
 
     pb = sub.add_parser("batch", help="Process all videos in folder")
     pb.add_argument("folder")
@@ -430,14 +441,30 @@ def main(argv: list[str] | None = None) -> int:
     elif args.command == "render":
         print(json.dumps(cmd_render(args.file, args.out, encoder=args.encoder), indent=2))
     elif args.command == "process":
-        print(json.dumps(cmd_process(
-            args.file,
-            args.out,
-            enable_basic=args.enable_basic,
+        target_aspect = None
+        if args.reframe == "9:16":
+            target_aspect = 9.0 / 16.0
+        elif args.reframe == "16:9":
+            target_aspect = 16.0 / 9.0
+        fp = Path(args.file)
+        out = args.out or str(DEFAULT_OUTPUT_DIR / f"{fp.stem}_p2.mp4")
+        opts = PipelineOptions(
+            preset_path=args.preset,
+            enable_clean_grade=not args.disable_clean_grade,
+            enable_restoration=not args.disable_restoration,
+            enable_deblur=args.enable_deblur,
+            lighting_preset=args.lighting,
+            lighting_strength=args.lighting_strength,
+            subject_lock=(args.subject_lock or target_aspect is not None),
+            target_aspect=target_aspect,
+            enable_audio_cleanup=not args.disable_audio_cleanup,
             encoder=args.encoder,
-            segment_s=args.segment_s,
-            overlap_s=args.overlap_s,
-        ), indent=2))
+            nvenc_cq=args.cq,
+            sample_stride=args.sample_stride,
+            keep_temp=args.keep_temp,
+        )
+        rep = run_canonical_pipeline(fp, out, opts)
+        print(json.dumps(rep, indent=2))
     elif args.command == "batch":
         print(json.dumps(cmd_batch(args.folder), indent=2))
     elif args.command == "resume":

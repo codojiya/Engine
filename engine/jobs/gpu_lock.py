@@ -8,7 +8,20 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import Iterator
 
+import psutil
+
 DEFAULT_LOCK_PATH = Path(r"E:\CreatorEngine\work\gpu.lock")
+
+
+def _is_stale_lock(lp: Path) -> bool:
+    try:
+        raw = lp.read_text(encoding="ascii").strip()
+        if not raw:
+            return False
+        pid = int(raw)
+        return not psutil.pid_exists(pid)
+    except Exception:
+        return False
 
 
 @contextmanager
@@ -23,6 +36,12 @@ def gpu_lock(lock_path: str | Path = DEFAULT_LOCK_PATH, timeout_s: float = 300.0
             os.write(fd, str(os.getpid()).encode("ascii"))
             break
         except FileExistsError:
+            if _is_stale_lock(lp):
+                try:
+                    lp.unlink(missing_ok=True)
+                    continue
+                except OSError:
+                    pass
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Timed out waiting for GPU lock: {lp}")
             time.sleep(0.05)

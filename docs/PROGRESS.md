@@ -8,7 +8,17 @@ Updated honestly after processing real phone footage in `E:\CreatorEngine\input\
 - **Size limit**: `15 GB`
 - **FFmpeg**: GPL-3.0 build (`C:\ffmpeg\bin\ffmpeg.exe`) — local dev only
 - **Rust**: Reuses existing toolchain (`C:\Users\Birendra Archana\.rustup`), `CARGO_HOME` and `CARGO_TARGET_DIR` on `E:`
-- **Models downloaded**: `face_detection_yunet.onnx` (MIT, 232,589 bytes, OpenCV Zoo)
+- **Models downloaded**: `face_detection_yunet.onnx` (MIT, 232,589 bytes, OpenCV Zoo); `realesrgan-ncnn-vulkan` v0.2.5.0 (MIT/BSD-3-Clause, separate test only)
+- **Phase 2 audit & benchmark**: `docs/PHASE2_AUDIT.md`, `benchmarks/phase2_results.json`
+- **Project size**: `1,206.82 MB` (`1.18 GB` / `15 GB` limit; `work/` cleaned down to `39.16 MB`)
+
+## Phase 2 Status
+- Canonical PyAV streaming pipeline (`engine/pipeline/{nodes,analysis_pass,runner}.py`): **PASS** (`max_pts_error_s=0.0`, exact frame counts `220→220` / `329→329` / `120→120`, `48 kHz` preserved, `17×` less intermediate disk, auto-cleanup)
+- Upgraded Clean Grade (`engine/effects/clean_grade.py`): **PASS** (black-border exclusion detected `[0,112,480,640]` on `vid.mp4`, highlight clip `23.56%→0.0%`)
+- Intelligent restoration (`engine/effects/restoration.py`): **PASS** (adaptive deblock/denoise, confidence-gated deblur, Real-ESRGAN opt-in only)
+- Face-aware simulated lighting (`engine/effects/face_lighting.py`): **PASS** (4 presets, clearly simulated 2D)
+- Subject Lock (`engine/tracking/subject_lock.py`): **PASS** (tested on `vid.mp4` with simulated window light)
+- Known bottleneck: CPU Python per-frame processing runs at `3.97 fps` (`480p`) / `0.94 fps` (`1080p`) — GPU shader / FFmpeg LUT offload recommended for Phase 3.
 
 ## Stage Status
 | Stage | Name | Status | Report | Notes |

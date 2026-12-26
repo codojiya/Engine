@@ -16,6 +16,7 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | opencv-python-headless | 5.1.0.95 | Runtime | Apache-2.0 (includes BSD/MIT subcomponents) | OK; audit bundled DLL notices before distribution |
 | psutil | 7.2.2 | Runtime | BSD-3-Clause | OK |
 | setuptools | 84.2.1 | Build/editable | MIT | Build/dev only |
+| av (PyAV) | 19.1.0 | Runtime | BSD-3-Clause (bundles LGPL FFmpeg DLLs) | OK for offline redistribution |
 | pytest | 9.2.0 | Dev/QA | MIT | Dev/test only |
 | colorama | 0.4.6 | Transitive (pytest) | BSD-3-Clause | Dev/test only |
 | iniconfig | 2.3.1 | Transitive (pytest) | MIT | Dev/test only |
@@ -57,6 +58,7 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | Model File | Source | Size | SHA-256 | Licence | Status |
 |---|---|---|---|---|---|
 | `face_detection_yunet.onnx` | `opencv/opencv_zoo` `models/face_detection_yunet/face_detection_yunet_2023mar.onnx` | 232,589 bytes | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` | **MIT** | **Downloaded & verified** |
+| `realesrgan-ncnn-vulkan` (`v0.2.5.0`) + `realesrgan-x4plus` weights | `xinntao/Real-ESRGAN` release `realesrgan-ncnn-vulkan-20220424-windows.zip` | 45,474,481 bytes (zip) | `abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d` | **MIT** (wrapper) / **BSD-3-Clause** (Real-ESRGAN code, weights & ncnn) | **Downloaded for separate test only** |
 
 Planned (not downloaded):
 - `portrait_matte.onnx` (Apache-2.0, verify before download) — not downloaded

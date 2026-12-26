@@ -178,7 +178,8 @@ def render_segmented_with_resume(
         mux_cmd.extend(["-i", str(src), "-map", "0:v:0", "-map", "1:a:0?", "-c:v", "copy"])
         active_af = [f for f in (af_chain or []) if f]
         if active_af:
-            mux_cmd.extend(["-af", ",".join(active_af), "-c:a", "aac", "-b:a", "192k"])
+            sr = info.audio_sample_rate or 48000
+            mux_cmd.extend(["-af", ",".join(active_af), "-ar", str(sr), "-c:a", "aac", "-b:a", "192k"])
         else:
             mux_cmd.extend(["-c:a", "copy"])
     else:
