@@ -20,6 +20,6 @@ Updated after each stage so the run can resume cleanly after an interruption.
 | 5 | Folder batch, queue, resume, auto QA engine | PASS | `docs/reports/stage-5.md` | 16/16 QA passed |
 | 6 | Desktop app (Tauri 2 + React) | PASS | `docs/reports/stage-6.md` | 8/8 QA passed; Vite/TS dist built; `cargo build` deferred |
 | 7 | Multi-person, compression, lens, echo reduction | PASS | `docs/reports/stage-7.md` | 9/9 QA passed; samples saved (awaiting visual approval) |
-| 8 | Subject separation, depth, bokeh, relighting | IN_PROGRESS | — | |
-| 9 | Motion deblur, upscale, face detail (off by default) | PENDING | — | |
+| 8 | Subject separation, depth, bokeh, relighting | PASS | `docs/reports/stage-8.md` | 11/11 QA passed; samples saved (awaiting visual approval) |
+| 9 | Motion deblur, upscale, face detail (off by default) | IN_PROGRESS | — | |
 | 10 | Installer, licence review, user docs | PENDING | — | |
