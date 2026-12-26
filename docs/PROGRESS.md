@@ -13,8 +13,8 @@ Updated after each stage so the run can resume cleanly after an interruption.
 | Stage | Name | Status | Report | Notes |
 |---|---|---|---|---|
 | 0 | Env check, layout, test clips, benchmark | PASS | `docs/reports/stage-0.md` | 38/38 QA passed, 265.59 MB |
-| 1 | Decode, encode, audio passthrough, jobs, logs, CLI | IN_PROGRESS | — | **Hard gate: stop if Stage 1 fails** |
-| 2 | Core video & audio enhancement | PENDING | — | |
+| 1 | Decode, encode, audio passthrough, jobs, logs, CLI | PASS | `docs/reports/stage-1.md` | 60/60 QA passed (38 S0 + 22 S1), HARD GATE cleared |
+| 2 | Core video & audio enhancement | IN_PROGRESS | — | |
 | 3 | Reference colour matching, LUTs, grading, profiles | PENDING | — | |
 | 4 | Tracking, stabilise, reframe, export presets | PENDING | — | |
 | 5 | Folder batch, queue, resume, auto QA engine | PENDING | — | |

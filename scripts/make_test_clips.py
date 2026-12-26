@@ -33,7 +33,9 @@ def generate_clips() -> list[Path]:
         "-f", "lavfi", "-i", "testsrc2=size=1920x1080:rate=30:duration=4",
         "-f", "lavfi", "-i", "sine=frequency=1000:duration=4:sample_rate=48000",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-preset", "fast",
-        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+        "-bsf:v", "h264_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+        "-movflags", "+faststart+write_colr",
         "-c:a", "aac", "-b:a", "128k",
         "-shortest", str(c_h264),
     ])
@@ -47,24 +49,37 @@ def generate_clips() -> list[Path]:
         "-f", "lavfi", "-i", "sine=frequency=440:duration=4:sample_rate=48000",
         "-c:v", "libx265", "-pix_fmt", "yuv420p", "-crf", "24", "-preset", "fast",
         "-tag:v", "hvc1",
-        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709",
+        "-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709", "-color_range", "tv",
+        "-bsf:v", "hevc_metadata=colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1:video_full_range_flag=0",
+        "-movflags", "+faststart+write_colr",
         "-c:a", "aac", "-b:a", "128k",
         "-shortest", str(c_hevc),
     ])
     clips.append(c_hevc)
 
-    # 3. Rotated metadata clip (vertical phone style: 1280x720 with displaymatrix rotate 90)
+    # 3. Rotated metadata clip (1280x720 bitstream with displaymatrix rotate 90 preserved as metadata)
+    c_rot_tmp = OUT_DIR / "_rot_raw.mp4"
     c_rot = OUT_DIR / "synth_rotated_90_720p.mp4"
-    _run([
-        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-        "-display_rotation:v:0", "90",
-        "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=3",
-        "-f", "lavfi", "-i", "sine=frequency=880:duration=3:sample_rate=48000",
-        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-preset", "fast",
-        "-metadata:s:v:0", "rotate=90",
-        "-c:a", "aac", "-b:a", "128k",
-        "-shortest", str(c_rot),
-    ])
+    try:
+        _run([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "testsrc2=size=1280x720:rate=30:duration=3",
+            "-f", "lavfi", "-i", "sine=frequency=880:duration=3:sample_rate=48000",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "20", "-preset", "fast",
+            "-c:a", "aac", "-b:a", "128k",
+            "-shortest", str(c_rot_tmp),
+        ])
+        _run([
+            "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+            "-display_rotation:v:0", "90",
+            "-i", str(c_rot_tmp),
+            "-c", "copy",
+            "-metadata:s:v:0", "rotate=90",
+            str(c_rot),
+        ])
+    finally:
+        if c_rot_tmp.exists():
+            c_rot_tmp.unlink()
     clips.append(c_rot)
 
     # 4. Noisy low-light-ish synthetic clip (640x360, quick tests for Stage 2 denoise/exposure)

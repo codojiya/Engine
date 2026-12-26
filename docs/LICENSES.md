@@ -15,6 +15,7 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | packaging | 26.4 | Transitive (pytest) | Apache-2.0 / BSD-2-Clause | Dev/test only |
 | pluggy | 1.7.0 | Transitive (pytest) | MIT | Dev/test only |
 | Pygments | 2.21.1 | Transitive (pytest) | BSD-2-Clause | Dev/test only |
+| setuptools | 84.2.1 | Build/editable install | MIT | Build/dev only |
 | Rust toolchain (existing) | 1.98.1 | Build toolchain | MIT / Apache-2.0 | Build-time only |
 | Node.js / npm / pnpm | 24.12.0 / 11.6.2 / 11.9.0 | Build toolchain | MIT / Artistic-2.0 | Build-time only |
 | Inter (planned Stage 6) | Open-source font | Font | SIL OFL 1.1 | Substitute for FT Kunst Grotesk |
