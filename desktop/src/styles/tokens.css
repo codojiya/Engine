@@ -1,0 +1,70 @@
+/* Creator Engine Design Tokens — Single source of truth (no hard-coded colours in components).
+ * Derived from docs/DESIGN.md visual language only. Open-source font stacks: Inter + JetBrains Mono.
+ */
+:root {
+  /* Brand */
+  --color-brand: #ff5e1f;
+  --color-brand-hover: #ff7038;
+  --color-brand-soft: #ff9650;
+  --color-brand-dark: #d63c01;
+
+  /* Surfaces */
+  --color-cream: #fffbf5;
+  --color-canvas: #ffffff;
+  --color-surface-subtle: #faf8f5;
+
+  /* Text */
+  --color-ink: #262626;
+  --color-ink-soft: #414040;
+  --color-muted: #727272;
+  --color-nav-muted: #6a6967;
+
+  /* Hairline border (border-only token) */
+  --color-hairline: #f0f0f0;
+  --color-hairline-strong: #d8d8d8;
+
+  /* Neutral preview surface for accurate colour judgement */
+  --color-preview-bg: #121212;
+  --color-preview-surface: #1e1e1e;
+  --color-preview-text: #f2f2f2;
+  --color-preview-muted: #a3a3a3;
+
+  /* Semantic / state tokens (never placed adjacent to brand orange) */
+  --color-danger: #b52932;
+  --color-danger-bg: #fdf2f3;
+  --color-success: #007a52;
+  --color-success-bg: #eef9f4;
+  --color-warning: #8a5300;
+  --color-warning-bg: #fff8ec;
+  --color-info: #0066b8;
+  --color-info-bg: #eef6ff;
+  --color-focus: #262626;
+  --color-disabled-bg: #f5f5f5;
+  --color-disabled-text: #999999;
+
+  /* Typography */
+  --font-sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", Consolas, monospace;
+
+  /* Radii (binary scale: small-step 3/4/6/8px + full pill) */
+  --radius-none: 0px;
+  --radius-xs: 3px;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-full: 9999px;
+
+  /* Spacing (8px base) */
+  --space-xs: 4px;
+  --space-sm: 6px;
+  --space-base: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --space-2xl: 32px;
+  --space-3xl: 40px;
+
+  /* Layout */
+  --topbar-height: 60px;
+  --shadow-cta: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
