@@ -15,7 +15,15 @@ Updated honestly after processing real phone footage in `E:\CreatorEngine\input\
 - **Phase 5 audit & benchmark**: `docs/PHASE5_AUDIT.md`, `benchmarks/phase5_native_parity.json`, `benchmarks/phase5_results.json`
 - **Phase 6 audit & benchmark**: `docs/PHASE6_AUDIT.md`, `benchmarks/phase6_results.json`
 - **Phase 7 audit & benchmark**: `docs/PHASE7_AUDIT.md`, `benchmarks/phase7_results.json`
-- **Project size**: `1,717.45 MB` (`1.68 GB` / `15 GB` limit)
+- **Phase 8 consolidation & readiness**: `docs/PRODUCTION_READINESS.md`, `docs/CLI_REFERENCE.md`, `docs/IPC_SCHEMA.md`, `docs/PORTABLE_PACKAGING.md`, `benchmarks/phase8_results.json`
+- **Project size**: `1,625.39 MB` (`1.59 GB` / `15 GB` limit)
+
+## Phase 8 Status
+- 4 production modes (`auto_enhance` default fast Phase 5 Native, `creator`, `cinematic`, `custom`): **PASS** (zero redundant seg/depth/neural inference)
+- Persistent local settings (`data/settings.json`), canonical batch runner, cancellation, live progress events, export presets, `--pad-vertical` opt-in (off by default), `DnCNN` `auto` threshold `>= 1.50`: **PASS**
+- Portable runtime diagnostics (`engine/portable.py`) & stable IPC v2 contract (`docs/IPC_SCHEMA.md`, `6/6` live check): **PASS**
+- Sustained 4-video batch (`759` frames each, `1,518` total): `auto_enhance` **`58.83 fps`** (`1080p`: `42.59 fps`, `≤515 MB` VRAM); `creator` **`22.68 fps`** (`1080p`: **`15.94 fps`**, `≤515 MB` VRAM); `0` failures, `max_pts_error_s=0.0`, `48000 Hz`, source SHA-256 unchanged.
+- Remaining pre-release items: desktop UI IPC v2 wiring & Tauri bundle, replace local GPL FFmpeg audio mux before public distribution, physical RTX 2050 & real `1080p` portrait clip validation.
 
 ## Phase 7 Status
 - Native C++ cinema compositor (`apply_cinema_composite`, zero external DLLs, Q16 scaling fix + `MAE < 3.0` parity test): **PASS** (`5.7×–6.8×` faster than Phase 6 at `1080p`)

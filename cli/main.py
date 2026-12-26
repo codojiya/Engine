@@ -14,9 +14,13 @@ from typing import Any, Dict, List
 import cv2
 
 from engine.audio.enhance import build_audio_filter_chain
+from engine.config.settings import load_settings, reset_settings, update_settings
 from engine.effects.basic_video import build_stage2_vf_chain
+from engine.effects.cinema_presets import CINEMA_PRESETS
 from engine.effects.profiles import ProfileStore
 from engine.env_check import run_env_check
+from engine.export.presets import EXPORT_PRESETS
+from engine.jobs.batch_runner import run_canonical_batch
 from engine.jobs.gpu_lock import gpu_lock
 from engine.jobs.logger import JobLogger
 from engine.jobs.queue_runner import render_segmented_with_resume
@@ -24,9 +28,12 @@ from engine.jobs.store import JobStore
 from engine.media.ffmpeg_io import transcode_passthrough
 from engine.media.hashes import sha256_file
 from engine.media.probe import probe_media
+from engine.pipeline.modes import MODE_NAMES, PRODUCTION_MODES
+from engine.pipeline.profiles import RUNTIME_PROFILES
 from engine.planner.auto_plan import build_auto_plan
 from engine.planner.plan import EnhancementPlan
 from engine.pipeline.runner import PipelineOptions, run_canonical_pipeline
+from engine.portable import get_runtime_capabilities
 from engine.quality.qa_check import verify_output
 from engine.tracking.subject import SubjectTracker, detect_faces, get_detector_status
 
@@ -330,21 +337,95 @@ def cmd_process(
         vt.join(timeout=1.0)
 
 
-def cmd_batch(folder_path: str) -> Dict[str, Any]:
-    folder = Path(folder_path)
-    if not folder.is_dir():
-        raise NotADirectoryError(f"Not a directory: {folder}")
-    exts = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm"}
-    files = sorted([p for p in folder.iterdir() if p.is_file() and p.suffix.lower() in exts])
-    results = []
-    for f in files:
-        results.append(cmd_render(str(f)))
-    return {"folder": str(folder.resolve()), "count": len(results), "jobs": results}
+def cmd_batch(
+    folder_path: str,
+    *,
+    output_dir: str | None = None,
+    options: PipelineOptions | None = None,
+    store: JobStore | None = None,
+    dedupe_by_hash: bool = False,
+    cancel_event: threading.Event | None = None,
+    on_progress=None,
+) -> Dict[str, Any]:
+    """Canonical Phase 8 batch execution across all videos in a folder."""
+    s = load_settings()
+    opts = options or PipelineOptions(
+        mode=s.mode,
+        backend=s.backend,
+        export_preset=s.export_preset,
+        encoder=s.encoder,
+        nvenc_cq=s.nvenc_cq,
+        enable_audio_cleanup=s.enable_audio_cleanup,
+        neural_mode=s.neural_mode,
+        pad_on_tight_reframe=s.pad_on_tight_reframe,
+        framing_preset=s.framing_preset,
+        lock_mode=s.lock_mode,
+    )
+    return run_canonical_batch(
+        folder_path,
+        output_dir or s.output_dir,
+        options=opts,
+        store=store,
+        dedupe_by_hash=dedupe_by_hash,
+        cancel_event=cancel_event,
+        on_progress=on_progress,
+    )
+
+
+def _options_from_dict(args: Dict[str, Any]) -> PipelineOptions:
+    s = load_settings()
+    reframe = args.get("reframe", "source")
+    target_aspect = args.get("target_aspect")
+    if target_aspect is None:
+        if reframe == "9:16":
+            target_aspect = 9.0 / 16.0
+        elif reframe == "16:9":
+            target_aspect = 16.0 / 9.0
+    mode = args.get("mode", s.mode)
+    return PipelineOptions(
+        mode=mode,
+        preset_path=args.get("preset", r"E:\CreatorEngine\data\presets\clean_grade.json"),
+        runtime_profile=args.get("profile", "fast" if mode == "auto_enhance" else "creator"),
+        backend=args.get("backend", s.backend),
+        export_preset=args.get("export_preset", s.export_preset),
+        enable_clean_grade=not bool(args.get("disable_clean_grade", False)),
+        enable_restoration=not bool(args.get("disable_restoration", False)),
+        enable_deblur=bool(args.get("enable_deblur", False)),
+        lighting_preset=args.get("lighting", "none"),
+        lighting_strength=float(args.get("lighting_strength", 0.30)),
+        cinema_preset=args.get("cinema_preset", "none"),
+        seg_backend=args.get("seg_backend", "pphumanseg"),
+        seg_stride=int(args.get("seg_stride", 3)),
+        enable_depth_blur=bool(args.get("depth_blur", False)),
+        subject_lock=bool(args.get("subject_lock", False) or target_aspect is not None),
+        lock_mode=args.get("lock_mode", s.lock_mode),
+        framing_preset=args.get("framing", s.framing_preset),
+        pad_on_tight_reframe=bool(args.get("pad_on_tight_reframe", s.pad_on_tight_reframe)),
+        target_aspect=target_aspect,
+        match_ref_path=args.get("match_ref"),
+        match_intensity=float(args.get("match_intensity", 0.70)),
+        neural_mode=args.get("neural", s.neural_mode),
+        neural_scope=args.get("neural_scope", "full_frame"),
+        neural_strength=args.get("neural_strength"),
+        enable_audio_cleanup=not bool(args.get("disable_audio_cleanup", not s.enable_audio_cleanup)),
+        encoder=args.get("encoder", s.encoder),
+        nvenc_cq=args.get("cq"),
+        sample_stride=args.get("sample_stride"),
+        keep_temp=bool(args.get("keep_temp", False)),
+    )
 
 
 def run_sidecar() -> int:
-    """JSON Lines loop over stdin/stdout per docs/IPC_SCHEMA.md."""
+    """Stable IPC v2 JSON Lines loop over stdin/stdout (see docs/IPC_SCHEMA.md)."""
     store = JobStore()
+    active_cancels: Dict[str, threading.Event] = {}
+    write_lock = threading.Lock()
+
+    def _emit(payload: Dict[str, Any]) -> None:
+        with write_lock:
+            sys.stdout.write(json.dumps(payload) + "\n")
+            sys.stdout.flush()
+
     for line in sys.stdin:
         raw = line.strip()
         if not raw:
@@ -355,35 +436,93 @@ def run_sidecar() -> int:
             req_id = req.get("id")
             cmd = req.get("cmd")
             args = req.get("args") or {}
+
+            def _progress_cb(evt: Dict[str, Any], _rid: Any = req_id) -> None:
+                _emit({"id": _rid, "type": "progress", **evt})
+
             if cmd == "ping":
-                data: Any = {"status": "pong"}
+                data: Any = {"status": "pong", "schema_version": 2}
+            elif cmd == "capabilities":
+                data = get_runtime_capabilities()
             elif cmd == "env_info":
                 data = run_env_check()
+            elif cmd == "settings_get":
+                data = load_settings().to_dict()
+            elif cmd == "settings_set":
+                data = update_settings(args.get("patch", args)).to_dict()
+            elif cmd == "settings_reset":
+                data = reset_settings().to_dict()
+            elif cmd == "modes_list":
+                data = {"modes": [m.to_dict() for m in PRODUCTION_MODES.values()]}
+            elif cmd == "presets_list":
+                data = {"cinema_presets": list(CINEMA_PRESETS.keys()), "runtime_profiles": [p.to_dict() for p in RUNTIME_PROFILES.values()]}
+            elif cmd == "export_presets_list":
+                data = {"export_presets": [p.to_dict() for p in EXPORT_PRESETS.values()]}
             elif cmd == "analyze":
                 data = cmd_analyze(args["file"])
+            elif cmd == "process":
+                cancel_ev = threading.Event()
+                if args.get("job_id"):
+                    active_cancels[args["job_id"]] = cancel_ev
+                opts = _options_from_dict(args)
+                out_p = args.get("out") or str(Path(load_settings().output_dir) / f"{Path(args['file']).stem}_enhanced{Path(args['file']).suffix}")
+                try:
+                    data = run_canonical_pipeline(args["file"], out_p, opts, store=store, cancel_event=cancel_ev, on_progress=_progress_cb)
+                finally:
+                    if args.get("job_id"):
+                        active_cancels.pop(args["job_id"], None)
             elif cmd == "render":
                 data = cmd_render(args["file"], args.get("out"), store=store)
             elif cmd == "preview":
                 data = cmd_preview(args["file"], args.get("out"))
             elif cmd == "batch":
-                data = cmd_batch(args["folder"])
+                cancel_ev = threading.Event()
+                bid = args.get("batch_id", "active_batch")
+                active_cancels[bid] = cancel_ev
+                opts = _options_from_dict(args)
+                try:
+                    data = cmd_batch(
+                        args["folder"],
+                        output_dir=args.get("out_dir"),
+                        options=opts,
+                        store=store,
+                        dedupe_by_hash=bool(args.get("dedupe_by_hash", False)),
+                        cancel_event=cancel_ev,
+                        on_progress=_progress_cb,
+                    )
+                finally:
+                    active_cancels.pop(bid, None)
             elif cmd == "resume":
                 data = cmd_resume(args["job_id"], store=store)
             elif cmd == "jobs_list":
-                data = {"jobs": store.list_jobs()}
-            elif cmd == "job_cancel":
-                job = store.update_job(args["job_id"], status="cancelled", stage="cancelled")
+                data = {"jobs": store.list_jobs(status=args.get("status"))}
+            elif cmd == "job_status":
+                job = store.get_job(args["job_id"])
+                if not job:
+                    _emit({"id": req_id, "type": "result", "ok": False, "code": "NOT_FOUND", "error": f"Job not found: {args['job_id']}"})
+                    continue
                 data = {"job": job}
+            elif cmd == "job_cancel":
+                jid = args["job_id"]
+                if jid in active_cancels:
+                    active_cancels[jid].set()
+                if "active_batch" in active_cancels:
+                    active_cancels["active_batch"].set()
+                job = store.update_job(jid, status="cancelled", stage="cancelled")
+                data = {"job": job, "signalled": jid in active_cancels}
             elif cmd == "profiles_list":
                 ps = ProfileStore()
                 data = {"profiles": [p.to_dict() for p in ps.list_profiles()]}
             else:
-                raise ValueError(f"Unknown command: {cmd}")
-            sys.stdout.write(json.dumps({"id": req_id, "type": "result", "ok": True, "data": data}) + "\n")
-            sys.stdout.flush()
+                _emit({"id": req_id, "type": "result", "ok": False, "code": "UNKNOWN_CMD", "error": f"Unknown command: {cmd}"})
+                continue
+            _emit({"id": req_id, "type": "result", "ok": True, "data": data})
+        except FileNotFoundError as exc:
+            _emit({"id": req_id, "type": "result", "ok": False, "code": "NOT_FOUND", "error": str(exc)})
+        except (KeyError, ValueError) as exc:
+            _emit({"id": req_id, "type": "result", "ok": False, "code": "INVALID_ARGS", "error": str(exc)})
         except Exception as exc:
-            sys.stdout.write(json.dumps({"id": req_id, "type": "result", "ok": False, "error": str(exc), "code": "ERROR"}) + "\n")
-            sys.stdout.flush()
+            _emit({"id": req_id, "type": "result", "ok": False, "code": "ERROR", "error": str(exc)})
     return 0
 
 
@@ -403,12 +542,14 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("-o", "--out", default=None)
     pr.add_argument("--encoder", default="h264_nvenc")
 
-    pproc = sub.add_parser("process", help="Canonical Phase 3 streaming pipeline (VFR-safe, zero-PNG)")
+    pproc = sub.add_parser("process", help="Canonical Phase 8 streaming pipeline (VFR-safe, zero-PNG)")
     pproc.add_argument("file")
     pproc.add_argument("-o", "--out", default=None)
+    pproc.add_argument("--mode", default=None, choices=list(MODE_NAMES), help="auto_enhance (default fast), creator, cinematic, or custom")
     pproc.add_argument("--preset", default=r"E:\CreatorEngine\data\presets\clean_grade.json")
-    pproc.add_argument("--profile", default="creator", choices=["fast", "creator", "studio"])
+    pproc.add_argument("--profile", default="fast", choices=["fast", "creator", "studio"])
     pproc.add_argument("--backend", default="auto", choices=["auto", "native_cpp", "cpu_python"])
+    pproc.add_argument("--export-preset", default="default_h264", choices=sorted(EXPORT_PRESETS.keys()))
     pproc.add_argument("--match-ref", default=None, help="Reference image for Creator Match grading")
     pproc.add_argument("--match-intensity", type=float, default=0.70)
     pproc.add_argument("--neural", default="off", choices=["off", "auto", "dncnn", "scunet"], help="Optional non-generative ONNX restoration")
@@ -433,20 +574,33 @@ def build_parser() -> argparse.ArgumentParser:
     pproc.add_argument("--subject-lock", action="store_true", help="Enable smooth subject follow + stabilization")
     pproc.add_argument("--lock-mode", default="cinematic_follow", choices=["face_lock", "body_lock", "cinematic_follow"])
     pproc.add_argument("--framing", default="chest_up", choices=["medium_close_up", "chest_up", "full_body"])
+    pproc.add_argument("--pad-vertical", action="store_true", help="Optional blurred-background padding for tight 9:16 reframes (off by default)")
     pproc.add_argument("--reframe", default="source", choices=["source", "9:16", "16:9"])
     pproc.add_argument("--sample-stride", type=int, default=None)
     pproc.add_argument("--encoder", default="h264_nvenc")
     pproc.add_argument("--cq", type=int, default=None)
     pproc.add_argument("--keep-temp", action="store_true")
 
-    pb = sub.add_parser("batch", help="Process all videos in folder")
+    pb = sub.add_parser("batch", help="Process all videos in folder using canonical pipeline")
     pb.add_argument("folder")
+    pb.add_argument("-o", "--out-dir", default=None)
+    pb.add_argument("--mode", default="auto_enhance", choices=list(MODE_NAMES))
+    pb.add_argument("--export-preset", default="default_h264", choices=sorted(EXPORT_PRESETS.keys()))
+    pb.add_argument("--dedupe", action="store_true", help="Skip already-completed videos by SHA-256")
+
+    ps = sub.add_parser("settings", help="View, update, or reset persistent engine settings")
+    ps.add_argument("action", choices=["get", "set", "reset"], nargs="?", default="get")
+    ps.add_argument("key", nargs="?", default=None)
+    ps.add_argument("value", nargs="?", default=None)
+
+    sub.add_parser("modes", help="List the four production processing modes")
+    sub.add_parser("capabilities", help="Inspect portable CPU/GPU/DirectML/NVENC/model capabilities")
 
     pres = sub.add_parser("resume", help="Resume a job by ID")
     pres.add_argument("job_id")
 
     sub.add_parser("env-check", help="Run environment check")
-    sub.add_parser("sidecar", help="Run JSON Lines IPC sidecar loop")
+    sub.add_parser("sidecar", help="Run IPC v2 JSON Lines sidecar loop")
     return p
 
 
@@ -467,9 +621,11 @@ def main(argv: list[str] | None = None) -> int:
         fp = Path(args.file)
         out = args.out or str(DEFAULT_OUTPUT_DIR / f"{fp.stem}_p2.mp4")
         opts = PipelineOptions(
+            mode=args.mode,
             preset_path=args.preset,
             runtime_profile=args.profile,
             backend=args.backend,
+            export_preset=args.export_preset,
             enable_clean_grade=not args.disable_clean_grade,
             enable_restoration=not args.disable_restoration,
             enable_deblur=args.enable_deblur,
@@ -482,6 +638,7 @@ def main(argv: list[str] | None = None) -> int:
             subject_lock=(args.subject_lock or target_aspect is not None),
             lock_mode=args.lock_mode,
             framing_preset=args.framing,
+            pad_on_tight_reframe=args.pad_vertical,
             target_aspect=target_aspect,
             match_ref_path=args.match_ref,
             match_intensity=args.match_intensity,
@@ -497,7 +654,27 @@ def main(argv: list[str] | None = None) -> int:
         rep = run_canonical_pipeline(fp, out, opts)
         print(json.dumps(rep, indent=2))
     elif args.command == "batch":
-        print(json.dumps(cmd_batch(args.folder), indent=2))
+        s = load_settings()
+        b_opts = PipelineOptions(mode=args.mode, export_preset=args.export_preset, backend=s.backend)
+        print(json.dumps(cmd_batch(args.folder, output_dir=args.out_dir, options=b_opts, dedupe_by_hash=args.dedupe), indent=2))
+    elif args.command == "settings":
+        if args.action == "get":
+            print(json.dumps(load_settings().to_dict(), indent=2))
+        elif args.action == "reset":
+            print(json.dumps(reset_settings().to_dict(), indent=2))
+        elif args.action == "set":
+            if not args.key or args.value is None:
+                raise SystemExit("Usage: engine settings set <key> <value>")
+            val: Any = args.value
+            if val.lower() in ("true", "false"):
+                val = val.lower() == "true"
+            elif val.isdigit():
+                val = int(val)
+            print(json.dumps(update_settings({args.key: val}).to_dict(), indent=2))
+    elif args.command == "modes":
+        print(json.dumps([m.to_dict() for m in PRODUCTION_MODES.values()], indent=2))
+    elif args.command == "capabilities":
+        print(json.dumps(get_runtime_capabilities(), indent=2))
     elif args.command == "resume":
         print(json.dumps(cmd_resume(args.job_id), indent=2))
     elif args.command == "env-check":

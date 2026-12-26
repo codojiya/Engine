@@ -1,24 +1,82 @@
-# JSON Lines IPC Protocol (Desktop ↔ Python Engine Sidecar)
+# Creator Engine — Engine-to-Desktop IPC Specification (Schema v2)
 
-Messages are UTF-8 JSON objects, one per line (`\n`), over the sidecar's `stdin` (commands) and `stdout` (events/responses). `stderr` is reserved for diagnostic crash logs only.
+Transport: **JSON Lines (UTF-8)** over `stdin` / `stdout` of `python -m cli.main sidecar`.  
+Every request and response is a single newline-terminated JSON object.
 
-## Request (Desktop → Engine stdin)
+---
+
+## 1. Envelope Format
+
+### Request (`desktop -> engine`)
 ```json
-{"id": "req-1", "cmd": "ping", "args": {}}
-{"id": "req-2", "cmd": "analyze", "args": {"file": "E:/.../clip.mp4"}}
-{"id": "req-3", "cmd": "preview", "args": {"file": "E:/.../clip.mp4", "plan": {}}}
-{"id": "req-4", "cmd": "render", "args": {"file": "E:/.../clip.mp4", "out": "E:/.../out.mp4", "plan": {}}}
-{"id": "req-5", "cmd": "batch", "args": {"folder": "E:/CreatorEngine/input"}}
-{"id": "req-6", "cmd": "resume", "args": {"job_id": "..."}}
-{"id": "req-7", "cmd": "jobs_list", "args": {}}
-{"id": "req-8", "cmd": "job_cancel", "args": {"job_id": "..."}}
-{"id": "req-9", "cmd": "profiles_list", "args": {}}
-{"id": "req-10", "cmd": "env_info", "args": {}}
+{ "id": "req-1", "cmd": "process", "args": { "file": "E:\\input\\a.mp4", "mode": "creator" } }
 ```
 
-## Response / Event (Engine stdout → Desktop)
+### Progress Event (`engine -> desktop`, optional 0..N before final result)
 ```json
-{"id": "req-1", "type": "result", "ok": true, "data": {"status": "pong"}}
-{"id": "req-4", "type": "progress", "job_id": "...", "stage": "render", "percent": 42.5, "message": "Segment 2/4"}
-{"id": "req-4", "type": "result", "ok": false, "error": "Human-readable error", "code": "ERROR_CODE"}
+{
+  "id": "req-1",
+  "type": "progress",
+  "job_id": "a1b2c3d4e5f6",
+  "stage": "stream_process",
+  "progress": 52.4,
+  "frames_done": 120,
+  "frames_total": 220,
+  "fps": 28.4,
+  "eta_s": 3.5,
+  "batch_index": 1,
+  "batch_total": 4,
+  "batch_file": "a.mp4",
+  "batch_progress": 13.1
+}
 ```
+*(Batch fields `batch_*` are included on `batch` commands.)*
+
+### Final Result (`engine -> desktop`)
+Success:
+```json
+{ "id": "req-1", "type": "result", "ok": true, "data": { ... } }
+```
+Error:
+```json
+{ "id": "req-1", "type": "result", "ok": false, "code": "NOT_FOUND", "error": "Source file not found" }
+```
+
+### Error Codes
+| Code | Meaning |
+|---|---|
+| `UNKNOWN_CMD` | Unrecognized `cmd` name |
+| `INVALID_ARGS` | Missing/invalid parameter value or setting key |
+| `NOT_FOUND` | File or `job_id` does not exist |
+| `ERROR` | Runtime processing or I/O error |
+
+---
+
+## 2. Supported Commands
+
+| `cmd` | `args` | Returns (`data`) |
+|---|---|---|
+| `ping` | `{}` | `{ "status": "pong", "schema_version": 2 }` |
+| `capabilities` | `{}` | CPU/SIMD, GPU/VRAM, NVENC, DirectML, models, packaging notes |
+| `env_info` | `{}` | `run_env_check()` output |
+| `settings_get` | `{}` | Current `EngineSettings` object |
+| `settings_set` | `{ "patch": { ... } }` (or flat keys) | Validated updated `EngineSettings` |
+| `settings_reset` | `{}` | Reset defaults (`mode: "auto_enhance"`, `pad_on_tight_reframe: false`) |
+| `modes_list` | `{}` | `{ "modes": [ProcessingModeSpec, ...] }` (4 modes) |
+| `presets_list` | `{}` | `{ "cinema_presets": [...], "runtime_profiles": [...] }` |
+| `export_presets_list` | `{}` | `{ "export_presets": [ExportPreset, ...] }` |
+| `profiles_list` | `{}` | `{ "profiles": [...] }` (saved `ProfileStore` profiles) |
+| `analyze` | `{ "file": "..." }` | `{ "media", "source_sha256", "plan" }` |
+| `process` | `{ "file", "out"?, "job_id"?, "mode"?, ...all CLI options }` | Full canonical pipeline report (emits `progress` events) |
+| `batch` | `{ "folder", "out_dir"?, "batch_id"?, "dedupe_by_hash"?, ...options }` | Batch summary report (emits `progress` events) |
+| `render` | `{ "file", "out"? }` | Passthrough render report |
+| `preview` | `{ "file", "out"? }` | Preview render report |
+| `resume` | `{ "job_id" }` | Resumed job report |
+| `jobs_list` | `{ "status"? }` | `{ "jobs": [...] }` |
+| `job_status` | `{ "job_id" }` | `{ "job": {...} }` or `NOT_FOUND` |
+| `job_cancel` | `{ "job_id" }` | Sets active `threading.Event` cancellation + updates DB status to `cancelled` |
+
+---
+
+## 3. Cancellation Contract
+When cancelling an active `process` or `batch` run from a desktop UI, send `job_cancel` with the running `job_id` (or manage a secondary control channel / terminate child process if blocked inside synchronous stdin loop). Active jobs check `cancel_event.is_set()` per decoded frame, close output streams cleanly, mark SQLite `status="cancelled"`, and remove temporary directories inside `finally:`.

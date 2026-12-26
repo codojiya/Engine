@@ -1,0 +1,213 @@
+{
+  "phase": 8,
+  "capabilities": {
+    "schema_version": 2,
+    "os": "Windows 11 (10.0.26300)",
+    "python": "3.13.5",
+    "ram_total_gb": 15.71,
+    "ram_available_gb": 2.42,
+    "cpu_cores_logical": 12,
+    "cpu_cores_physical": 8,
+    "gpu": {
+      "available": true,
+      "name": "NVIDIA GeForce RTX 3050 6GB Laptop GPU",
+      "vram_total_mb": 6144.0,
+      "vram_free_mb": 5701.0,
+      "driver_version": "581.86",
+      "meets_min_4gb_target": true
+    },
+    "encoders": {
+      "h264_nvenc": true,
+      "hevc_nvenc": true,
+      "libx264": true,
+      "recommended": "h264_nvenc"
+    },
+    "onnxruntime_providers": [
+      "DmlExecutionProvider",
+      "CPUExecutionProvider"
+    ],
+    "directml_available": true,
+    "backends": {
+      "native_cpp_available": true,
+      "native_dll_path": "E:\\CreatorEngine\\engine\\native\\creator_kernels.dll",
+      "native_dll_external_deps": [
+        "KERNEL32.dll",
+        "msvcrt.dll"
+      ],
+      "native_simd_dispatch": "avx2_dispatch",
+      "native_cpu_features_mask": 3,
+      "native_error": null,
+      "cpu_python_available": true,
+      "opencl_available": true,
+      "opencl_policy": "disabled (CPU SIMD benchmarked 2.15-5.4x faster than OpenCL UMat)",
+      "recommended_backend": "native_cpp"
+    },
+    "models_cinematography": {
+      "onnxruntime_available": true,
+      "modnet_available": true,
+      "modnet_path": "E:\\CreatorEngine\\models\\modnet\\modnet.onnx",
+      "pphumanseg_available": true,
+      "pphumanseg_path": "E:\\CreatorEngine\\models\\pphumanseg\\pphumanseg_2023mar.onnx",
+      "midas_small_available": true,
+      "midas_small_path": "E:\\CreatorEngine\\models\\midas_small\\midas_v21_small_256.onnx"
+    },
+    "models_neural_restoration": {
+      "onnxruntime_available": true,
+      "dncnn_available": true,
+      "dncnn_path": "E:\\CreatorEngine\\models\\dncnn\\dncnn-onnx-float\\dncnn_onnx\\dncnn.onnx",
+      "scunet_available": true,
+      "scunet_path": "E:\\CreatorEngine\\models\\scunet\\scunet_color_real_psnr.onnx"
+    },
+    "models_dir": "E:\\CreatorEngine\\models",
+    "packaging_notes": [
+      "creator_kernels.dll imports KERNEL32.dll and msvcrt.dll only (self-contained, no MinGW/OpenMP DLLs required).",
+      "PyAV bundles LGPL FFmpeg DLLs (OK for offline redistribution); do NOT bundle local GPL C:\\ffmpeg\\bin\\ffmpeg.exe in proprietary installers.",
+      "Switch audio muxing to PyAV or an LGPL FFmpeg binary before public commercial distribution.",
+      "RTX 2050 4 GB compatibility is VRAM-budgeted (<=3600 MB) but NOT physically tested on RTX 2050 hardware."
+    ]
+  },
+  "ipc_v2_check": {
+    "commands_sent": 6,
+    "replies_received": 6,
+    "ping_ok": true,
+    "modes_count": 4,
+    "export_presets_count": 6,
+    "settings_default_mode": "auto_enhance",
+    "unknown_cmd_code": "UNKNOWN_CMD"
+  },
+  "source_hashes_unchanged": true,
+  "batches": {
+    "auto_enhance": {
+      "status": "completed",
+      "completed": 4,
+      "failed": 0,
+      "cancelled": 0,
+      "total_frames_output": 759,
+      "total_process_encode_s": 12.902,
+      "total_elapsed_s": 24.847,
+      "sustained_processing_fps": 58.83,
+      "peak_vram_mb": 515.0,
+      "progress_events_count": 84,
+      "per_clip": [
+        {
+          "clip": "vid.mp4",
+          "status": "completed",
+          "frames": "220->220",
+          "max_pts_error_s": 0.0,
+          "audio_sr": 48000,
+          "fps": 58.5,
+          "peak_vram_mb": 386.0,
+          "matte_provider": "none",
+          "depth_provider": "none",
+          "neural_activated": false,
+          "issues": []
+        },
+        {
+          "clip": "WhatsApp Video 2026-12-26 at 10.01.32 PM.mp4",
+          "status": "completed",
+          "frames": "329->329",
+          "max_pts_error_s": 0.0,
+          "audio_sr": 48000,
+          "fps": 69.33,
+          "peak_vram_mb": 515.0,
+          "matte_provider": "none",
+          "depth_provider": "none",
+          "neural_activated": false,
+          "issues": []
+        },
+        {
+          "clip": "synth_lowlight_noisy_360p.mp4",
+          "status": "completed",
+          "frames": "90->90",
+          "max_pts_error_s": 0.0,
+          "audio_sr": 48000,
+          "fps": 57.03,
+          "peak_vram_mb": 497.0,
+          "matte_provider": "none",
+          "depth_provider": "none",
+          "neural_activated": false,
+          "issues": []
+        },
+        {
+          "clip": "synth_h264_1080p_30fps.mp4",
+          "status": "completed",
+          "frames": "120->120",
+          "max_pts_error_s": 0.0,
+          "audio_sr": 48000,
+          "fps": 42.59,
+          "peak_vram_mb": 483.0,
+          "matte_provider": "none",
+          "depth_provider": "none",
+          "neural_activated": false,
+          "issues": []
+        }
+      ]
+    },
+    "creator": {
+      "status": "completed",
+      "completed": 4,
+      "failed": 0,
+      "cancelled": 0,
+      "total_frames_output": 759,
+      "total_process_encode_s": 33.459,
+      "total_elapsed_s": 47.537,
+      "sustained_processing_fps": 22.68,
+      "peak_vram_mb": 515.0,
+      "progress_events_count": 84,
+      "per_clip": [
+        {
+          "clip": "vid.mp4",
+          "status": "completed",
+          "frames": "220->220",
+          "max_pts_error_s": 0.0,
+          "audio_sr": 48000,
+          "fps": 25.13,
+          "peak_vram_mb": 431.0,
+          "matte_provider": "pphumanseg:DmlExecutionProvider",
+          "depth_provider": "none",
+          "neural_activated": false,
+          "issues": []
+        },
+        {
+          "clip": "WhatsApp Video 2026-12-26 at 10.01.32 PM.mp4",
+          "status": "completed",
+          "frames": "329->329",
+          "max_pts_error_s": 0.0,
+          "audio_sr": 48000,
+          "fps": 20.51,
+          "peak_vram_mb": 440.0,
+          "matte_provider": "pphumanseg:DmlExecutionProvider",
+          "depth_provider": "none",
+          "neural_activated": false,
+          "issues": []
+        },
+        {
+          "clip": "synth_lowlight_noisy_360p.mp4",
+          "status": "completed",
+          "frames": "90->90",
+          "max_pts_error_s": 0.0,
+          "audio_sr": 48000,
+          "fps": 79.27,
+          "peak_vram_mb": 426.0,
+          "matte_provider": "pphumanseg:DmlExecutionProvider",
+          "depth_provider": "none",
+          "neural_activated": false,
+          "issues": []
+        },
+        {
+          "clip": "synth_h264_1080p_30fps.mp4",
+          "status": "completed",
+          "frames": "120->120",
+          "max_pts_error_s": 0.0,
+          "audio_sr": 48000,
+          "fps": 15.94,
+          "peak_vram_mb": 515.0,
+          "matte_provider": "pphumanseg:DmlExecutionProvider",
+          "depth_provider": "none",
+          "neural_activated": false,
+          "issues": []
+        }
+      ]
+    }
+  }
+}

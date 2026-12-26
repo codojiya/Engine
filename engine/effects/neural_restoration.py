@@ -90,11 +90,12 @@ def plan_selective_neural(
     est_vram = 0.0
 
     if mode == "auto":
-        # Only activate when native DSP is likely insufficient
-        if need_conf < 0.25 and artifacts.noise_sigma < 0.70 and artifacts.blocking_ratio < 1.15:
+        # Phase 8 policy: keep DnCNN OFF unless genuinely severe noise justifies it
+        # (measured in Phase 5: sigma=0.36-0.60 over-smooths real portraits; sigma>=1.50 benefits clearly).
+        if artifacts.noise_sigma < 1.50:
             return SelectiveNeuralPlan(
                 mode, "none", sc, need_conf, 0.0, 0.0, False,
-                f"Native processing sufficient (need_conf={need_conf:.2f}, noise={artifacts.noise_sigma:.3f}, block={artifacts.blocking_ratio:.3f}).",
+                f"Native processing sufficient (noise_sigma={artifacts.noise_sigma:.3f} < 1.50 severe-noise threshold; prevents portrait over-smoothing).",
             )
         if DNCNN_ONNX_PATH.exists():
             chosen = "dncnn"

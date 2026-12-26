@@ -129,6 +129,7 @@ def test_shared_clahe_and_sharpen_param_helpers():
 def test_selective_neural_planner_logic_and_vram_budget():
     clean = _art(noise_sigma=0.30, blocking_ratio=1.02, luma_p50_avg=135.0)
     noisy = _art(noise_sigma=1.40, blocking_ratio=1.05, luma_p50_avg=70.0)
+    severe_noisy = _art(noise_sigma=1.80, blocking_ratio=1.05, luma_p50_avg=60.0)
     blocky = _art(noise_sigma=0.90, blocking_ratio=1.45, luma_p50_avg=110.0)
 
     # Off by default
@@ -142,16 +143,21 @@ def test_selective_neural_planner_logic_and_vram_budget():
     p_clean = plan_selective_neural(clean, requested_mode="auto")
     assert p_clean.activated is False and p_clean.selected_model == "none"
 
-    # Auto activates DnCNN on noisy clips if present
+    # Auto keeps DnCNN OFF at 1.40 (< 1.50 severe-noise threshold) and activates at 1.80
     if DNCNN_ONNX_PATH.exists():
-        p_noisy = plan_selective_neural(noisy, requested_mode="auto")
+        p_mod = plan_selective_neural(noisy, requested_mode="auto")
+        assert p_mod.activated is False and p_mod.selected_model == "none"
+        p_noisy = plan_selective_neural(severe_noisy, requested_mode="auto")
         assert p_noisy.activated is True and p_noisy.selected_model == "dncnn"
         assert 0.0 < p_noisy.blend_strength <= 0.75
 
-    # Auto selects DnCNN (NOT SCUNet, which crashes DirectML 1.24.4 and takes 9.2s/tile on CPU)
+    # Phase 8 strict policy: auto keeps DnCNN OFF below noise_sigma=1.50 (prevents over-smoothing real portraits!)
     if DNCNN_ONNX_PATH.exists():
         p_blocky = plan_selective_neural(blocky, requested_mode="auto")
-        assert p_blocky.activated is True and p_blocky.selected_model == "dncnn"
+        assert p_blocky.activated is False and p_blocky.selected_model == "none"
+        severe = _art(noise_sigma=2.20, blocking_ratio=1.20, luma_p50_avg=60.0)
+        p_severe = plan_selective_neural(severe, requested_mode="auto")
+        assert p_severe.activated is True and p_severe.selected_model == "dncnn"
     # Explicit SCUNet still respects VRAM budget guard
     if SCUNET_ONNX_PATH.exists() and SCUNET_ONNX_PATH.with_suffix(".onnx.data").exists():
         p_sc = plan_selective_neural(blocky, requested_mode="scunet")

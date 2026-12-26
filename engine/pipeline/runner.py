@@ -20,7 +20,7 @@ import time
 from dataclasses import dataclass
 from fractions import Fraction
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional
 
 import av
 import cv2
@@ -41,6 +41,7 @@ from engine.effects.creator_match import CreatorMatchNode, analyze_reference_ima
 from engine.effects.face_lighting import FaceAwareLightingNode
 from engine.effects.neural_restoration import NeuralRestorationNode, plan_selective_neural
 from engine.effects.restoration import RestorationNode, plan_restoration
+from engine.export.presets import get_export_preset
 from engine.jobs.gpu_lock import gpu_lock
 from engine.jobs.logger import JobLogger
 from engine.jobs.store import JobStore
@@ -48,6 +49,7 @@ from engine.media.hashes import sha256_file
 from engine.media.probe import probe_media
 from engine.pipeline.analysis_pass import analyze_video_streaming, interpolate_track_states
 from engine.pipeline.backends import NativeCppBackend, get_backend_capabilities, select_backend
+from engine.pipeline.modes import get_processing_mode
 from engine.pipeline.profiles import get_runtime_profile
 from engine.pipeline.nodes import (
     AnalysisArtifacts,
@@ -118,9 +120,11 @@ class _MotionGatedTemporalDenoiser:
 
 @dataclass
 class PipelineOptions:
+    mode: Optional[str] = None  # "auto_enhance", "creator", "cinematic", "custom"
     preset_path: str | Path = r"E:\CreatorEngine\data\presets\clean_grade.json"
-    runtime_profile: str = "creator"  # "fast", "creator", or "studio"
+    runtime_profile: str = "fast"  # Phase 8 default: Phase 5 Native fast baseline
     backend: str = "auto"  # "auto", "native_cpp", or "cpu_python"
+    export_preset: str = "default_h264"
     enable_clean_grade: bool = True
     enable_restoration: bool = True
     enable_deblur: bool = False
@@ -133,6 +137,7 @@ class PipelineOptions:
     subject_lock: bool = False
     lock_mode: str = "cinematic_follow"  # face_lock, body_lock, cinematic_follow
     framing_preset: str = "chest_up"  # medium_close_up, chest_up, full_body
+    pad_on_tight_reframe: bool = False  # Phase 8: blurred-bg vertical padding OPTIONAL (off by default!)
     target_aspect: Optional[float] = None  # e.g. 9/16 for vertical
     match_ref_path: Optional[str | Path] = None
     match_intensity: float = 0.70
@@ -223,9 +228,38 @@ def run_canonical_pipeline(
     out_path: str | Path,
     options: Optional[PipelineOptions] = None,
     store: Optional[JobStore] = None,
+    *,
+    cancel_event: Optional[threading.Event] = None,
+    on_progress: Optional[Callable[[Dict[str, Any]], None]] = None,
 ) -> Dict[str, Any]:
-    """Execute the single canonical Phase 2 pipeline end-to-end."""
+    """Execute the single canonical production pipeline end-to-end."""
     opts = options or PipelineOptions()
+    # Apply high-level production mode defaults when specified (and not 'custom')
+    eff_mode = (opts.mode or "custom").strip().lower()
+    if eff_mode != "custom" and opts.mode is not None:
+        mspec = get_processing_mode(eff_mode)
+        eff_profile = mspec.runtime_profile
+        eff_cinema = mspec.cinema_preset
+        eff_seg = mspec.seg_backend
+        eff_seg_stride = mspec.seg_stride
+        eff_depth = mspec.enable_depth_blur
+        eff_neural = opts.neural_mode if opts.neural_mode != "off" else mspec.neural_mode
+    else:
+        eff_profile = opts.runtime_profile
+        eff_cinema = opts.cinema_preset
+        eff_seg = opts.seg_backend
+        eff_seg_stride = opts.seg_stride
+        eff_depth = opts.enable_depth_blur
+        eff_neural = opts.neural_mode
+
+    # Apply export preset defaults cleanly
+    exp = get_export_preset(opts.export_preset) if opts.export_preset else None
+    eff_encoder = opts.encoder if opts.encoder else (exp.video_encoder if exp else "h264_nvenc")
+    eff_cq_override = opts.nvenc_cq if opts.nvenc_cq is not None else (exp.cq_or_crf if (exp and exp.name != "default_h264") else None)
+    eff_target_aspect = opts.target_aspect
+    if eff_target_aspect is None and exp and exp.width > 0 and exp.height > 0:
+        eff_target_aspect = float(exp.width) / float(exp.height)
+
     src = Path(src_path)
     out = Path(out_path)
     if src.resolve() == out.resolve():
@@ -257,8 +291,10 @@ def run_canonical_pipeline(
 
     try:
         # 0. Resolve runtime profile ("fast", "creator", "studio")
-        rprof = get_runtime_profile(opts.runtime_profile)
+        rprof = get_runtime_profile(eff_profile)
         eff_stride = opts.sample_stride if opts.sample_stride is not None else rprof.sample_stride
+        if on_progress is not None:
+            on_progress({"stage": "analysis", "progress": 2.0})
 
         # 1. Shared analysis pass (streaming, adaptive stride, border-excluded, downscaled YuNet)
         t_a0 = time.perf_counter()
@@ -268,6 +304,7 @@ def run_canonical_pipeline(
             max_metric_samples=rprof.max_metric_samples,
             enable_tracking=(
                 (opts.enable_clean_grade and rprof.enable_face_lift)
+                or (eff_cinema != "none")
                 or opts.lighting_preset != "none"
                 or opts.subject_lock
             ),
@@ -283,10 +320,10 @@ def run_canonical_pipeline(
         cfg.enable_face_lift = rprof.enable_face_lift
         cfg.enable_skin_protect = rprof.enable_skin_protect
         active_cinema_preset = None
-        if opts.cinema_preset and opts.cinema_preset.strip().lower() != "none":
-            active_cinema_preset = get_cinema_preset(opts.cinema_preset, artifacts)
+        if eff_cinema and eff_cinema.strip().lower() != "none":
+            active_cinema_preset = get_cinema_preset(eff_cinema, artifacts)
             apply_cinema_preset_to_grade_cfg(cfg, active_cinema_preset)
-        cq = opts.nvenc_cq if opts.nvenc_cq is not None else cfg.nvenc_cq
+        cq = eff_cq_override if eff_cq_override is not None else cfg.nvenc_cq
         audio_sr = artifacts.audio_sample_rate or cfg.audio_sample_rate
 
         allow_deblur = opts.enable_deblur or rprof.allow_deblur_default
@@ -300,12 +337,13 @@ def run_canonical_pipeline(
 
         vc_node: Optional[VirtualCinematographerNode] = None
         if active_cinema_preset is not None:
-            use_db = bool(opts.enable_depth_blur or active_cinema_preset.enable_depth_blur)
+            # Avoid redundant depth inference when preset doesn't blur and user didn't request depth blur
+            use_db = bool(eff_depth or active_cinema_preset.enable_depth_blur)
             vc_node = VirtualCinematographerNode(
                 active_cinema_preset.lighting,
-                seg_backend=opts.seg_backend,
+                seg_backend=eff_seg,
                 enable_depth_blur=use_db,
-                seg_stride=opts.seg_stride,
+                seg_stride=eff_seg_stride,
             )
             nodes.append(vc_node)
             node_configs.append(NodeConfig("virtual_cinematographer", True, {
@@ -316,16 +354,23 @@ def run_canonical_pipeline(
             }))
 
         sl_node: Optional[SubjectLockNode] = None
-        if opts.subject_lock:
+        if opts.subject_lock or eff_target_aspect is not None:
             sl_cfg = SubjectLockConfig(
                 enabled=True,
                 lock_mode=opts.lock_mode,
                 framing_preset=opts.framing_preset,
-                target_aspect=opts.target_aspect,
+                target_aspect=eff_target_aspect,
+                pad_on_tight_reframe=opts.pad_on_tight_reframe,
             )
             sl_node = SubjectLockNode(sl_cfg, artifacts.camera_motion)
             nodes.append(sl_node)
-            node_configs.append(NodeConfig("subject_lock", True, {"lock_mode": sl_cfg.lock_mode, "framing_preset": sl_cfg.framing_preset, "target_aspect": opts.target_aspect, "max_zoom": sl_cfg.max_zoom_factor}))
+            node_configs.append(NodeConfig("subject_lock", True, {
+                "lock_mode": sl_cfg.lock_mode,
+                "framing_preset": sl_cfg.framing_preset,
+                "pad_on_tight_reframe": sl_cfg.pad_on_tight_reframe,
+                "target_aspect": eff_target_aspect,
+                "max_zoom": sl_cfg.max_zoom_factor,
+            }))
 
         grade_node: Optional[CleanGradeNode] = None
         if opts.enable_clean_grade:
@@ -344,7 +389,7 @@ def run_canonical_pipeline(
 
         neural_plan = plan_selective_neural(
             artifacts,
-            requested_mode=opts.neural_mode,
+            requested_mode=eff_neural,
             scope=opts.neural_scope,
             strength_override=opts.neural_strength,
         )
@@ -354,9 +399,9 @@ def run_canonical_pipeline(
             nodes.append(neural_node)
             node_configs.append(NodeConfig("neural_restoration", True, {**neural_plan.to_dict(), "provider": neural_node.active_provider}))
 
-        enc_name = _choose_pyav_encoder(opts.encoder)
+        enc_name = _choose_pyav_encoder(eff_encoder)
         plan = ExecutionPlan(
-            preset=f"clean_grade:{rprof.name}",
+            preset=f"{eff_mode}:{rprof.name}",
             encoder=enc_name,
             nvenc_cq=cq,
             audio_sample_rate=audio_sr,
@@ -411,9 +456,11 @@ def run_canonical_pipeline(
         fallback_from: Optional[str] = None
         src_pts_list: List[int] = []
         out_w, out_h = artifacts.width, artifacts.height
-        if opts.subject_lock and opts.target_aspect:
+        if eff_target_aspect is not None:
             from engine.effects.stabilise import compute_reframe_crop
-            _, _, out_w, out_h = compute_reframe_crop(artifacts.width, artifacts.height, opts.target_aspect)
+            _, _, out_w, out_h = compute_reframe_crop(artifacts.width, artifacts.height, eff_target_aspect)
+
+        cancelled = False
 
         with gpu_lock():
             with av.open(str(src)) as in_c:
@@ -424,9 +471,10 @@ def run_canonical_pipeline(
 
                 # Try preferred encoder, fall back to libx264 cleanly if NVENC fails to open
                 def _run_stream(use_enc: str) -> int:
-                    nonlocal frames_written, src_pts_list, shot_cuts
+                    nonlocal frames_written, src_pts_list, shot_cuts, cancelled
                     frames_written = 0
                     shot_cuts = 0
+                    cancelled = False
                     src_pts_list = []
                     last_pts = -1
                     ema_p50: Optional[float] = None
@@ -441,10 +489,13 @@ def run_canonical_pipeline(
                         out_vs = _open_output_video_stream(out_c, use_enc, out_w, out_h, in_tb, avg_rate, cq)
                         in_c.seek(0)
                         for idx, frame in enumerate(in_c.decode(video=0)):
+                            if cancel_event is not None and cancel_event.is_set():
+                                cancelled = True
+                                break
                             bgr = frame.to_ndarray(format="bgr24")
                             # Keep even dims
                             if bgr.shape[0] != out_h or bgr.shape[1] != out_w:
-                                if not (opts.subject_lock and opts.target_aspect):
+                                if not (eff_target_aspect is not None):
                                     bgr = bgr[:out_h, :out_w]
 
                             tr = all_tracks[idx] if idx < len(all_tracks) else all_tracks[-1]
@@ -605,6 +656,20 @@ def run_canonical_pipeline(
                             for packet in out_vs.encode(out_vf):
                                 out_c.mux(packet)
                             frames_written += 1
+                            if on_progress is not None and (frames_written % 10 == 0 or frames_written == artifacts.nb_frames):
+                                pct = 10.0 + (frames_written / max(1, artifacts.nb_frames)) * 80.0
+                                dt_p = max(time.perf_counter() - t_p0, 1e-4)
+                                cur_fps = frames_written / dt_p
+                                eta = max(0.0, (artifacts.nb_frames - frames_written) / max(cur_fps, 0.01))
+                                on_progress({
+                                    "job_id": jid,
+                                    "stage": "stream_process",
+                                    "progress": round(min(90.0, pct), 1),
+                                    "frames_done": frames_written,
+                                    "frames_total": artifacts.nb_frames,
+                                    "fps": round(cur_fps, 2),
+                                    "eta_s": round(eta, 1),
+                                })
 
                         # Flush encoder
                         for packet in out_vs.encode():
@@ -623,9 +688,28 @@ def run_canonical_pipeline(
                         raise
 
         t_process = time.perf_counter() - t_p0
+        if cancelled:
+            js.update_job(jid, status="cancelled", stage="cancelled", progress=round(10.0 + (frames_written / max(1, artifacts.nb_frames)) * 80.0, 1))
+            logger.info("pipeline_cancelled", f"Cancelled after {frames_written}/{artifacts.nb_frames} frames")
+            pool.clear()
+            return {
+                "job_id": jid,
+                "status": "cancelled",
+                "mode": eff_mode,
+                "source": str(src.resolve()),
+                "output": str(out.resolve()),
+                "frames_source": artifacts.nb_frames,
+                "frames_output": frames_written,
+                "frame_count_exact": False,
+                "peak_vram_mb": round(peak_vram, 1),
+                "timings_s": {"analysis": round(t_analysis, 4), "stream_process_encode": round(t_process, 4), "audio_mux": 0.0, "total": round(time.perf_counter() - t_total_0, 4)},
+            }
+
         intermediate_bytes = vid_only_tmp.stat().st_size if vid_only_tmp.exists() else 0
 
         # 4. Single-stream audio cleanup & mux (zero video re-encode)
+        if on_progress is not None:
+            on_progress({"job_id": jid, "stage": "audio_mux", "progress": 92.0})
         t_m0 = time.perf_counter()
         _process_and_mux_audio(
             src,
@@ -637,7 +721,7 @@ def run_canonical_pipeline(
         t_mux = time.perf_counter() - t_m0
 
         # 5. Verify output integrity, frame count, and source SHA-256
-        expect_same_res = not (opts.subject_lock and opts.target_aspect is not None)
+        expect_same_res = not (eff_target_aspect is not None)
         qa_rep = verify_output(src, out, src_hash, expect_same_resolution=expect_same_res)
         out_info = probe_media(out)
         frame_count_exact = (out_info.nb_frames == artifacts.nb_frames)
@@ -654,6 +738,8 @@ def run_canonical_pipeline(
         report: Dict[str, Any] = {
             "job_id": jid,
             "status": status_str,
+            "mode": eff_mode,
+            "export_preset": exp.name if exp else "default_h264",
             "backend_used": chosen_backend,
             "shot_cuts_detected": shot_cuts,
             "source": str(src.resolve()),

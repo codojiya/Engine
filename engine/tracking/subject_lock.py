@@ -30,7 +30,7 @@ class SubjectLockConfig:
     stabilize: bool = True
     stabilize_radius: int = 12
     reacquire_hold_frames: int = 24  # hold smooth framing gracefully if subject briefly leaves/occludes
-    pad_on_tight_reframe: bool = True  # avoid overly tight head/shoulder crop on vertical 9:16!
+    pad_on_tight_reframe: bool = False  # Phase 8: blurred-background vertical padding is OPTIONAL (off by default)
 
 
 class SubjectLockNode(PipelineNode):
