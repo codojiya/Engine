@@ -424,14 +424,15 @@ def build_parser() -> argparse.ArgumentParser:
     pproc.add_argument(
         "--cinema-preset",
         default="none",
-        choices=["none", "natural_daylight", "clean_tech", "clean_studio", "soft_cinema", "premium_podcast", "neutral_documentary", "auto_creator_match"],
-        help="Adaptive Phase 6 Virtual Cinematographer preset",
+        choices=["none", "natural_creator", "natural_daylight", "clean_tech", "clean_studio", "soft_cinema", "premium_podcast", "neutral_documentary", "auto_creator_match"],
+        help="Adaptive Phase 7 Virtual Cinematographer preset (recommended: natural_creator)",
     )
-    pproc.add_argument("--seg-backend", default="modnet", choices=["auto", "modnet", "pphumanseg"])
+    pproc.add_argument("--seg-backend", default="pphumanseg", choices=["auto", "pphumanseg", "modnet"])
     pproc.add_argument("--seg-stride", type=int, default=3)
     pproc.add_argument("--depth-blur", action="store_true", help="Enable MiDaS-Small depth-guided subtle background blur")
     pproc.add_argument("--subject-lock", action="store_true", help="Enable smooth subject follow + stabilization")
     pproc.add_argument("--lock-mode", default="cinematic_follow", choices=["face_lock", "body_lock", "cinematic_follow"])
+    pproc.add_argument("--framing", default="chest_up", choices=["medium_close_up", "chest_up", "full_body"])
     pproc.add_argument("--reframe", default="source", choices=["source", "9:16", "16:9"])
     pproc.add_argument("--sample-stride", type=int, default=None)
     pproc.add_argument("--encoder", default="h264_nvenc")
@@ -480,6 +481,7 @@ def main(argv: list[str] | None = None) -> int:
             enable_depth_blur=args.depth_blur,
             subject_lock=(args.subject_lock or target_aspect is not None),
             lock_mode=args.lock_mode,
+            framing_preset=args.framing,
             target_aspect=target_aspect,
             match_ref_path=args.match_ref,
             match_intensity=args.match_intensity,

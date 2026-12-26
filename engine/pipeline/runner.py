@@ -126,12 +126,13 @@ class PipelineOptions:
     enable_deblur: bool = False
     lighting_preset: str = "none"
     lighting_strength: float = 0.30
-    cinema_preset: str = "none"  # none, natural_daylight, clean_tech/clean_studio, soft_cinema, premium_podcast, neutral_documentary, auto_creator_match
-    seg_backend: str = "modnet"  # modnet, pphumanseg, auto
+    cinema_preset: str = "none"  # none, natural_creator, natural_daylight, clean_tech/clean_studio, soft_cinema, premium_podcast, neutral_documentary, auto_creator_match
+    seg_backend: str = "pphumanseg"  # auto, pphumanseg, modnet
     seg_stride: int = 3
     enable_depth_blur: bool = False
     subject_lock: bool = False
     lock_mode: str = "cinematic_follow"  # face_lock, body_lock, cinematic_follow
+    framing_preset: str = "chest_up"  # medium_close_up, chest_up, full_body
     target_aspect: Optional[float] = None  # e.g. 9/16 for vertical
     match_ref_path: Optional[str | Path] = None
     match_intensity: float = 0.70
@@ -314,10 +315,17 @@ def run_canonical_pipeline(
                 "simulated_2d": True,
             }))
 
+        sl_node: Optional[SubjectLockNode] = None
         if opts.subject_lock:
-            sl_cfg = SubjectLockConfig(enabled=True, lock_mode=opts.lock_mode, target_aspect=opts.target_aspect)
-            nodes.append(SubjectLockNode(sl_cfg, artifacts.camera_motion))
-            node_configs.append(NodeConfig("subject_lock", True, {"lock_mode": sl_cfg.lock_mode, "target_aspect": opts.target_aspect, "max_zoom": sl_cfg.max_zoom_factor}))
+            sl_cfg = SubjectLockConfig(
+                enabled=True,
+                lock_mode=opts.lock_mode,
+                framing_preset=opts.framing_preset,
+                target_aspect=opts.target_aspect,
+            )
+            sl_node = SubjectLockNode(sl_cfg, artifacts.camera_motion)
+            nodes.append(sl_node)
+            node_configs.append(NodeConfig("subject_lock", True, {"lock_mode": sl_cfg.lock_mode, "framing_preset": sl_cfg.framing_preset, "target_aspect": opts.target_aspect, "max_zoom": sl_cfg.max_zoom_factor}))
 
         grade_node: Optional[CleanGradeNode] = None
         if opts.enable_clean_grade:
@@ -681,6 +689,12 @@ def run_canonical_pipeline(
                 "depth_provider": vc_node.depth_provider if vc_node else "none",
                 "fallback_reason": vc_node.fallback_reason if vc_node else None,
                 "simulated_2d_lighting": bool(vc_node is not None),
+            },
+            "framing": {
+                "lock_mode": sl_node.lock_mode if sl_node else "none",
+                "framing_preset": sl_node.framing_preset if sl_node else "none",
+                "reacquisitions": sl_node.reacquisitions if sl_node else 0,
+                "crop_quality_warnings": sl_node.crop_quality_warnings if sl_node else [],
             },
             "verification": qa_rep.to_dict(),
             "plan": plan.to_dict(),

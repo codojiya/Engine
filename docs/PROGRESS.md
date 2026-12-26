@@ -14,7 +14,15 @@ Updated honestly after processing real phone footage in `E:\CreatorEngine\input\
 - **Phase 4 audit & benchmark**: `docs/PHASE4_AUDIT.md`, `benchmarks/phase4_p3_profile.json`, `benchmarks/phase4_results.json`
 - **Phase 5 audit & benchmark**: `docs/PHASE5_AUDIT.md`, `benchmarks/phase5_native_parity.json`, `benchmarks/phase5_results.json`
 - **Phase 6 audit & benchmark**: `docs/PHASE6_AUDIT.md`, `benchmarks/phase6_results.json`
-- **Project size**: `1,761.98 MB` (`1.72 GB` / `15 GB` limit)
+- **Phase 7 audit & benchmark**: `docs/PHASE7_AUDIT.md`, `benchmarks/phase7_results.json`
+- **Project size**: `1,717.45 MB` (`1.68 GB` / `15 GB` limit)
+
+## Phase 7 Status
+- Native C++ cinema compositor (`apply_cinema_composite`, zero external DLLs, Q16 scaling fix + `MAE < 3.0` parity test): **PASS** (`5.7×–6.8×` faster than Phase 6 at `1080p`)
+- New default `natural_creator` preset (luminance-protected white walls, deep black shirts, halo suppression, subtle face lighting): **PASS** (visually confirmed on both real clips in 4-way sheets — fixed grey walls, shoulder halos & milky blacks!)
+- `PP-HumanSeg` vs `MODNet`: **PASS** (`PP-HumanSeg` visually indistinguishable in `natural_creator`, faster & lower VRAM `586–635 MB`)
+- Improved `chest_up` `9:16` framing + honest `crop_quality_warnings`: **PASS**
+- Honest perf note: `1080p` `natural_creator` measured `3.56–4.23 fps` under laptop thermal throttling (`~50%` of native fallback `7.17 fps` in the same run) — below the `10 FPS` target in measured throttled conditions.
 
 ## Phase 6 Status
 - Portrait matting & depth ONNX (`MODNet` Apache-2.0 `35.9 ms` DX12, `PP-HumanSeg` Apache-2.0 `2.6 ms` DX12, `MiDaS-Small` MIT `3.9 ms` DX12): **PASS** (shared cached inference, adaptive stride, temporal EMA, zero errors, `≤ 1,087 MB` VRAM)

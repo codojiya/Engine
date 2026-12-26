@@ -15,19 +15,22 @@ from engine.effects.stabilise import compute_reframe_crop, smooth_transforms
 from engine.pipeline.nodes import BoundedBufferPool, FrameContext, PipelineNode
 
 LOCK_MODES: Tuple[str, ...] = ("face_lock", "body_lock", "cinematic_follow")
+FRAMING_PRESETS: Tuple[str, ...] = ("medium_close_up", "chest_up", "full_body")
 
 
 @dataclass
 class SubjectLockConfig:
     enabled: bool = False
     lock_mode: str = "cinematic_follow"  # "face_lock", "body_lock", "cinematic_follow"
+    framing_preset: str = "chest_up"     # "medium_close_up", "chest_up", "full_body"
     target_aspect: Optional[float] = None  # None = keep source aspect; 9/16 = vertical; 16/9 = landscape
-    headroom_ratio: float = 0.34  # eye/face-center vertical target inside crop
+    headroom_ratio: float = 0.28  # natural headroom inside crop
     follow_smoothing: float = 0.12  # EMA factor for smooth digital camera follow
     max_zoom_factor: float = 1.25  # strict crop limit to prevent excessive quality loss
     stabilize: bool = True
     stabilize_radius: int = 12
     reacquire_hold_frames: int = 24  # hold smooth framing gracefully if subject briefly leaves/occludes
+    pad_on_tight_reframe: bool = True  # avoid overly tight head/shoulder crop on vertical 9:16!
 
 
 class SubjectLockNode(PipelineNode):
@@ -38,10 +41,13 @@ class SubjectLockNode(PipelineNode):
     def __init__(self, config: SubjectLockConfig, camera_motion: Optional[list[Tuple[float, float, float]]] = None) -> None:
         self.cfg = config
         self.lock_mode = config.lock_mode if config.lock_mode in LOCK_MODES else "cinematic_follow"
+        self.framing_preset = config.framing_preset if config.framing_preset in FRAMING_PRESETS else "chest_up"
         self._ema_cx: Optional[float] = None
         self._ema_cy: Optional[float] = None
         self._frames_lost: int = 0
         self.reacquisitions: int = 0
+        self.crop_quality_warnings: list[str] = []
+        self._warned_crop: bool = False
         self._smoothed_deltas = smooth_transforms(camera_motion or [], radius=config.stabilize_radius) if config.stabilize else []
 
     def process(self, ctx: FrameContext, pool: BoundedBufferPool) -> FrameContext:
@@ -103,9 +109,37 @@ class SubjectLockNode(PipelineNode):
         cx = float(max(0.0, min(w, self._ema_cx + dx)))
         cy = float(max(0.0, min(h, self._ema_cy + dy)))
 
-        # Vertical / custom aspect reframe
+        # Vertical / custom aspect reframe (avoid overly tight head/shoulder crop!)
         if self.cfg.target_aspect is not None and self.cfg.target_aspect > 0:
             x, y, cw, ch = compute_reframe_crop(w, h, self.cfg.target_aspect, (cx, cy))
+            # Check framing tightness vs framing_preset and native resolution honestly
+            if self.cfg.framing_preset in ("chest_up", "full_body") and self.cfg.pad_on_tight_reframe and (cw < w * 0.42):
+                # Subtle blurred-pillarbox 9:16 canvas preserves full chest/shoulders without ugly crop!
+                out_h = h - (h % 2)
+                out_w = max(2, int(round(out_h * self.cfg.target_aspect)) - (int(round(out_h * self.cfg.target_aspect)) % 2))
+                canvas_bg = cv2.resize(frame, (out_w, out_h), interpolation=cv2.INTER_LINEAR)
+                canvas_bg = cv2.GaussianBlur(canvas_bg, (35, 35), 0)
+                canvas_bg = (canvas_bg.astype(np.float32) * 0.55).astype(np.uint8)
+                # Gentle wider horizontal crop (70% width) centered on subject, fit across canvas width
+                fit_w = max(2, int(round(w * (0.72 if self.cfg.framing_preset == "chest_up" else 0.96))))
+                fx0 = int(round(max(0.0, min(w - fit_w, cx - fit_w * 0.5))))
+                sub_fr = frame[:, fx0:fx0 + fit_w]
+                fg_h = min(out_h, max(2, int(round(out_w * (sub_fr.shape[0] / sub_fr.shape[1])))) & ~1)
+                fg_rs = cv2.resize(sub_fr, (out_w, fg_h), interpolation=cv2.INTER_AREA if out_w < sub_fr.shape[1] else cv2.INTER_LINEAR)
+                y_off = max(0, (out_h - fg_h) // 2)
+                canvas_bg[y_off:y_off + fg_h, :] = fg_rs
+                if not self._warned_crop and out_w < 720:
+                    self.crop_quality_warnings.append(
+                        f"Vertical reframe canvas is {out_w}x{out_h} (source {w}x{h}); not native 1080p vertical detail."
+                    )
+                    self._warned_crop = True
+                ctx.frame_bgr = canvas_bg
+                return ctx
+            if not self._warned_crop and (cw < 540 or cw < w * 0.45):
+                self.crop_quality_warnings.append(
+                    f"Tight reframe crop {cw}x{ch} from {w}x{h} (source ratio {cw/w:.2f}); detail limited to cropped pixels."
+                )
+                self._warned_crop = True
             ctx.frame_bgr = frame[y:y + ch, x:x + cw]
             return ctx
 

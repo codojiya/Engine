@@ -112,12 +112,28 @@ class NativeCppBackend(FrameBackend):
         ]
         self._lib.process_frame_fused.restype = None
 
+        self._lib.apply_cinema_composite.argtypes = [
+            ctypes.POINTER(ctypes.c_uint8),    # src
+            ctypes.POINTER(ctypes.c_uint8),    # matte_u8
+            ctypes.POINTER(ctypes.c_uint8),    # depth_u8 (nullable)
+            ctypes.POINTER(ctypes.c_uint8),    # blur_bg_bgr (nullable)
+            ctypes.POINTER(ctypes.c_uint8),    # subj_lut (256*3)
+            ctypes.POINTER(ctypes.c_uint8),    # bg_lut (256*3)
+            ctypes.POINTER(ctypes.c_int16),    # delta_s_q8 (nullable)
+            ctypes.POINTER(ctypes.c_uint8),    # dst
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,  # w, h, sw, sh
+            ctypes.c_float, ctypes.c_float, ctypes.c_float,          # bg_sat, bg_blur, dehalo
+            ctypes.c_int, ctypes.c_int,                              # protect_black, protect_white
+        ]
+        self._lib.apply_cinema_composite.restype = None
+
         self.cpu_features: int = int(self._lib.get_cpu_features())
         self.simd_dispatch: str = (self._lib.get_simd_dispatch_name() or b"portable").decode("ascii", errors="ignore")
 
         self._prev: Optional[np.ndarray] = None
         self._work: Optional[np.ndarray] = None
         self._dst: Optional[np.ndarray] = None
+        self._cinema_dst: Optional[np.ndarray] = None
         self._motion_buf: Optional[np.ndarray] = None
         self._blur_tmp: Optional[np.ndarray] = None
         self._blur_out: Optional[np.ndarray] = None
@@ -265,6 +281,66 @@ class NativeCppBackend(FrameBackend):
             int(sharpen_max_delta),
         )
         return out_buf, shot_cut
+
+    def apply_cinema_composite(
+        self,
+        src_bgr: np.ndarray,
+        matte_u8: np.ndarray,
+        *,
+        subj_lut_u8: np.ndarray,
+        bg_lut_u8: np.ndarray,
+        delta_s_q8: Optional[np.ndarray] = None,
+        depth_u8: Optional[np.ndarray] = None,
+        blur_bg_bgr: Optional[np.ndarray] = None,
+        bg_saturation: float = 1.0,
+        bg_blur_strength: float = 0.0,
+        edge_dehalo: float = 0.55,
+        protect_black_thresh: int = 38,
+        protect_white_thresh: int = 205,
+    ) -> np.ndarray:
+        """Execute fused native C++ subject/background compositor (zero Python float32 loops)."""
+        src = np.ascontiguousarray(src_bgr, dtype=np.uint8)
+        mt = np.ascontiguousarray(matte_u8, dtype=np.uint8)
+        sl = np.ascontiguousarray(subj_lut_u8.reshape(256, 3), dtype=np.uint8)
+        bl = np.ascontiguousarray(bg_lut_u8.reshape(256, 3), dtype=np.uint8)
+        h, w = src.shape[:2]
+        if self._cinema_dst is None or self._cinema_dst.shape != src.shape:
+            self._cinema_dst = np.empty_like(src)
+
+        dp_ptr = None
+        if depth_u8 is not None:
+            dp = np.ascontiguousarray(depth_u8, dtype=np.uint8)
+            dp_ptr = dp.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8))
+
+        bb_ptr = None
+        if blur_bg_bgr is not None:
+            bb = np.ascontiguousarray(blur_bg_bgr, dtype=np.uint8)
+            bb_ptr = bb.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8))
+
+        ds_ptr = None
+        sw, sh = 0, 0
+        if delta_s_q8 is not None and delta_s_q8.size > 0:
+            ds = np.ascontiguousarray(delta_s_q8, dtype=np.int16)
+            sh, sw = ds.shape[:2]
+            ds_ptr = ds.ctypes.data_as(ctypes.POINTER(ctypes.c_int16))
+
+        self._lib.apply_cinema_composite(
+            src.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)),
+            mt.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)),
+            dp_ptr,
+            bb_ptr,
+            sl.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)),
+            bl.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)),
+            ds_ptr,
+            self._cinema_dst.ctypes.data_as(ctypes.POINTER(ctypes.c_uint8)),
+            w, h, sw, sh,
+            float(bg_saturation),
+            float(bg_blur_strength),
+            float(edge_dehalo),
+            int(protect_black_thresh),
+            int(protect_white_thresh),
+        )
+        return self._cinema_dst
 
 
 def select_backend(preferred: str = "auto") -> str:

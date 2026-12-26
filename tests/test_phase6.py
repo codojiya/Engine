@@ -50,8 +50,8 @@ def _art(**kw) -> AnalysisArtifacts:
 def test_cinematography_model_status_and_presets():
     st = get_cinematography_model_status()
     assert "modnet_available" in st and "pphumanseg_available" in st and "midas_small_available" in st
-    assert len(CINEMA_PRESET_NAMES) == 6
-    for name in ("natural_daylight", "clean_tech", "clean_studio", "soft_cinema", "premium_podcast", "neutral_documentary", "auto_creator_match"):
+    assert "natural_creator" in CINEMA_PRESET_NAMES and len(CINEMA_PRESET_NAMES) == 7
+    for name in ("natural_creator", "natural_daylight", "clean_tech", "clean_studio", "soft_cinema", "premium_podcast", "neutral_documentary", "auto_creator_match"):
         p = get_cinema_preset(name)
         assert p.name in CINEMA_PRESETS
     # Scene adaptation pulls background down on backlit/clipped footage

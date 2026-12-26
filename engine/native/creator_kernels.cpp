@@ -549,4 +549,161 @@ __declspec(dllexport) void process_frame_fused(
     }
 }
 
+// Phase 7 — Fused native C++ Virtual Cinematographer compositor.
+// Eliminates Python float32 NumPy bottleneck: single cache-friendly OpenMP pass combining:
+//  - Edge-aware alpha halo suppression (prevents bright rim on dark clothes vs darkened white walls!)
+//  - Subject illumination via precomputed subject LUT + quarter-res lighting delta map + shadow protection
+//  - Luminance-dependent background exposure/color LUT (preserves crisp bright white walls & deep blacks!)
+//  - Optional fast separable background blur / depth-guided blur strictly away from subject boundaries
+__declspec(dllexport) void apply_cinema_composite(
+    const uint8_t* src_bgr,
+    const uint8_t* matte_u8,      // w*h uint8 alpha (0=bg, 255=fg)
+    const uint8_t* depth_u8,      // w*h uint8 inverse depth (255=near, 0=far; nullable)
+    const uint8_t* blur_bg_bgr,   // w*h*3 pre-blurred frame (nullable)
+    const uint8_t* subj_lut,      // 256*3 uint8 subject tone/roll-off LUT
+    const uint8_t* bg_lut,        // 256*3 uint8 luminance-dependent bg LUT (preserves whites & blacks!)
+    const int16_t* delta_s_q8,    // sw*sh*3 int16 quarter-res key/fill/face-balance bias map (in Q8 pixel delta; nullable)
+    uint8_t* dst_bgr,
+    int w, int h, int sw, int sh,
+    float bg_saturation,
+    float bg_blur_strength,
+    float edge_dehalo,            // 0..1 suppresses faint background bleed halo at alpha transitions
+    int protect_black_thresh,     // e.g. 38 keeps black shirts deep & natural
+    int protect_white_thresh      // e.g. 205 keeps bright white walls airy white (no dull grey!)
+) {
+    const int use_delta = (delta_s_q8 != NULL && sw > 1 && sh > 1);
+    const int use_bg_sat = (fabsf(bg_saturation - 1.0f) > 0.004f);
+    const int use_blur = (blur_bg_bgr != NULL && bg_blur_strength > 0.005f);
+    const int bg_sat_q8 = (int)(bg_saturation * 256.0f + 0.5f);
+    const int blur_q8 = (int)(bg_blur_strength * 256.0f + 0.5f);
+    const int dehalo_q8 = (int)(edge_dehalo * 256.0f + 0.5f);
+    const float sx_d = (float)(sw - 1) / (float)(w > 1 ? w - 1 : 1);
+    const float sy_d = (float)(sh - 1) / (float)(h > 1 ? h - 1 : 1);
+
+    #pragma omp parallel for schedule(static)
+    for (int y = 0; y < h; ++y) {
+        const size_t prow = (size_t)y * w;
+        const size_t row = prow * 3;
+        const float fy = (float)y * sy_d;
+        const int y0 = (int)fy;
+        const int y1 = (y0 + 1 < sh) ? y0 + 1 : y0;
+        const float wy = fy - (float)y0;
+        const float iwy = 1.0f - wy;
+
+        for (int x = 0; x < w; ++x) {
+            const size_t pi = prow + x;
+            const size_t i = row + (size_t)x * 3;
+            const int sb_raw = src_bgr[i];
+            const int sg_raw = src_bgr[i + 1];
+            const int sr_raw = src_bgr[i + 2];
+            const int y_raw = luma_bt601(sb_raw, sg_raw, sr_raw);
+
+            int a_q8 = matte_u8[pi];
+
+            // Edge-aware halo suppression on transition pixels (12 < alpha < 238)
+            // Pulls alpha slightly inward against very bright background bleed (eliminates 2-3px shoulder rim!)
+            if (dehalo_q8 > 0 && a_q8 > 10 && a_q8 < 245) {
+                // Soft S-tightening toward 0/255 centered slightly above 0.5 to strip bright wall fringe
+                int shifted = a_q8 - ((20 * dehalo_q8) >> 8);
+                if (y_raw >= protect_white_thresh && a_q8 < 180) {
+                    shifted -= ((40 * dehalo_q8) >> 8); // drop bright white wall bleed cleanly
+                }
+                a_q8 = clamp_i((shifted * 290) >> 8, 0, 255);
+            }
+
+            // Fast path for pure background pixels
+            if (a_q8 <= 1) {
+                int bb = bg_lut[sb_raw * 3 + 0];
+                int bg = bg_lut[sg_raw * 3 + 1];
+                int br = bg_lut[sr_raw * 3 + 2];
+                if (use_bg_sat) {
+                    int yl = luma_bt601(bb, bg, br);
+                    bb = clamp_i(yl + round_div256((bb - yl) * bg_sat_q8), 0, 255);
+                    bg = clamp_i(yl + round_div256((bg - yl) * bg_sat_q8), 0, 255);
+                    br = clamp_i(yl + round_div256((br - yl) * bg_sat_q8), 0, 255);
+                }
+                if (use_blur) {
+                    int bm = blur_q8;
+                    if (depth_u8 != NULL) {
+                        int far_w = 255 - depth_u8[pi]; // far -> stronger blur
+                        bm = (bm * far_w) >> 8;
+                    }
+                    bb += round_div256(((int)blur_bg_bgr[i + 0] - bb) * bm);
+                    bg += round_div256(((int)blur_bg_bgr[i + 1] - bg) * bm);
+                    br += round_div256(((int)blur_bg_bgr[i + 2] - br) * bm);
+                }
+                dst_bgr[i + 0] = clamp_u8(bb);
+                dst_bgr[i + 1] = clamp_u8(bg);
+                dst_bgr[i + 2] = clamp_u8(br);
+                continue;
+            }
+
+            // Subject layer (tone/roll-off LUT + shadow-guarded quarter-res lighting delta)
+            int fb = subj_lut[sb_raw * 3 + 0];
+            int fg = subj_lut[sg_raw * 3 + 1];
+            int fr = subj_lut[sr_raw * 3 + 2];
+
+            if (use_delta) {
+                float fx = (float)x * sx_d;
+                int x0 = (int)fx;
+                int x1 = (x0 + 1 < sw) ? x0 + 1 : x0;
+                float wx = fx - (float)x0;
+                float iwx = 1.0f - wx;
+                const int16_t* p00 = delta_s_q8 + (y0 * sw + x0) * 3;
+                const int16_t* p01 = delta_s_q8 + (y0 * sw + x1) * 3;
+                const int16_t* p10 = delta_s_q8 + (y1 * sw + x0) * 3;
+                const int16_t* p11 = delta_s_q8 + (y1 * sw + x1) * 3;
+                int db = (int)((p00[0]*iwx + p01[0]*wx)*iwy + (p10[0]*iwx + p11[0]*wx)*wy);
+                int dg = (int)((p00[1]*iwx + p01[1]*wx)*iwy + (p10[1]*iwx + p11[1]*wx)*wy);
+                int dr = (int)((p00[2]*iwx + p01[2]*wx)*iwy + (p10[2]*iwx + p11[2]*wx)*wy);
+
+                // Protect deep black clothing (no milky lift!) & near-white highlights (no clipping!)
+                int guard_q8 = 256;
+                if (y_raw < protect_black_thresh) {
+                    guard_q8 = (y_raw * 256) / (protect_black_thresh > 1 ? protect_black_thresh : 1);
+                } else if (y_raw > 220) {
+                    guard_q8 = ((255 - y_raw) * 256) / 35;
+                }
+                guard_q8 = clamp_i(guard_q8, 0, 256);
+                // db/dg/dr are Q8 (pixel_delta * 256) and guard_q8 is Q8 (0..256),
+                // so product is Q16 -> divide by 65536 (two rounded /256 steps).
+                fb = clamp_i(fb + round_div256(round_div256(db * guard_q8)), 0, 255);
+                fg = clamp_i(fg + round_div256(round_div256(dg * guard_q8)), 0, 255);
+                fr = clamp_i(fr + round_div256(round_div256(dr * guard_q8)), 0, 255);
+            }
+
+            if (a_q8 >= 254) {
+                dst_bgr[i + 0] = (uint8_t)fb;
+                dst_bgr[i + 1] = (uint8_t)fg;
+                dst_bgr[i + 2] = (uint8_t)fr;
+                continue;
+            }
+
+            // Transition edge: compute background too and blend smoothly
+            int bb = bg_lut[sb_raw * 3 + 0];
+            int bg = bg_lut[sg_raw * 3 + 1];
+            int br = bg_lut[sr_raw * 3 + 2];
+            if (use_bg_sat) {
+                int yl = luma_bt601(bb, bg, br);
+                bb = clamp_i(yl + round_div256((bb - yl) * bg_sat_q8), 0, 255);
+                bg = clamp_i(yl + round_div256((bg - yl) * bg_sat_q8), 0, 255);
+                br = clamp_i(yl + round_div256((br - yl) * bg_sat_q8), 0, 255);
+            }
+            if (use_blur) {
+                int bm = (blur_q8 * (255 - a_q8)) >> 8; // never blur across subject boundary
+                if (depth_u8 != NULL) {
+                    bm = (bm * (255 - depth_u8[pi])) >> 8;
+                }
+                bb += round_div256(((int)blur_bg_bgr[i + 0] - bb) * bm);
+                bg += round_div256(((int)blur_bg_bgr[i + 1] - bg) * bm);
+                br += round_div256(((int)blur_bg_bgr[i + 2] - br) * bm);
+            }
+
+            dst_bgr[i + 0] = clamp_u8(bb + round_div256((fb - bb) * a_q8));
+            dst_bgr[i + 1] = clamp_u8(bg + round_div256((fg - bg) * a_q8));
+            dst_bgr[i + 2] = clamp_u8(br + round_div256((fr - br) * a_q8));
+        }
+    }
+}
+
 } // extern "C"

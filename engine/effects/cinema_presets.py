@@ -30,6 +30,31 @@ class CinemaPreset:
 
 
 CINEMA_PRESETS: Dict[str, CinemaPreset] = {
+    "natural_creator": CinemaPreset(
+        name="natural_creator",
+        description="Phase 7 default: Phase 5 Native balance + subtle luminance-protected subject/bg separation (keeps whites crisp & blacks deep).",
+        s_curve_strength=0.10,
+        saturation=1.10,
+        skin_protect=0.76,
+        warmth_midtones=0.008,
+        wb_strength=0.45,
+        lighting=SubjectLightingParams(
+            subject_exposure_ev=0.02,
+            face_balance_ev=0.08,
+            key_side="left",
+            key_strength=0.10,
+            fill_strength=0.0,
+            shadow_lift=0.0,
+            highlight_rolloff=0.14,
+            subject_temp_shift=0.015,
+            bg_exposure_ev=-0.05,
+            bg_saturation=0.94,
+            bg_contrast=1.02,
+            bg_blur_strength=0.0,
+            protect_bg_whites=True,
+            edge_dehalo=0.65,
+        ),
+    ),
     "natural_daylight": CinemaPreset(
         name="natural_daylight",
         description="Soft virtual window daylight, faithful airy skin tones, gentle bright-background control.",
@@ -189,17 +214,17 @@ def get_cinema_preset(name: str, artifacts: Optional[AnalysisArtifacts] = None) 
     if artifacts is None:
         return base
 
-    # Adapt exposure & background balance gently from measured scene luma
+    # Adapt exposure & background balance gently WITHOUT turning bright white walls grey!
     lp = base.lighting
     bg_ev = lp.bg_exposure_ev
-    if artifacts.highlight_clip_pct > 5.0:
-        # Backlit / blown-window clip: pull background down further cleanly
-        bg_ev = min(bg_ev, lp.bg_exposure_ev - 0.14)
+    if artifacts.highlight_clip_pct > 5.0 and base.name != "natural_creator":
+        # Luminance-protected midtone calm only; crisp whites are protected inside the BG LUT
+        bg_ev = max(-0.18, lp.bg_exposure_ev - 0.06)
     sub_ev = lp.subject_exposure_ev
     if artifacts.luma_p50_avg < 95.0:
-        sub_ev = min(0.28, lp.subject_exposure_ev + 0.10)
-    elif artifacts.luma_p50_avg > 175.0:
-        sub_ev = max(-0.18, lp.subject_exposure_ev - 0.10)
+        sub_ev = min(0.24, lp.subject_exposure_ev + 0.08)
+    elif artifacts.luma_p50_avg > 180.0:
+        sub_ev = max(-0.12, lp.subject_exposure_ev - 0.06)
 
     adapted_lighting = SubjectLightingParams(
         subject_exposure_ev=round(sub_ev, 3),
@@ -215,6 +240,8 @@ def get_cinema_preset(name: str, artifacts: Optional[AnalysisArtifacts] = None) 
         bg_contrast=lp.bg_contrast,
         bg_temp_shift=lp.bg_temp_shift,
         bg_blur_strength=lp.bg_blur_strength,
+        protect_bg_whites=lp.protect_bg_whites,
+        edge_dehalo=lp.edge_dehalo,
     )
     return CinemaPreset(
         name=base.name,

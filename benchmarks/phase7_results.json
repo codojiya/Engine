@@ -1,0 +1,251 @@
+{
+  "phase": 7,
+  "runs": [
+    {
+      "tag": "vid_p7_nc_pphumanseg",
+      "cinema_preset": "natural_creator",
+      "matte_provider": "pphumanseg:DmlExecutionProvider",
+      "depth_provider": "none",
+      "status": "completed",
+      "frames": "220->220",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 5.5824,
+        "stream_process_encode": 23.2473,
+        "audio_mux": 1.9499,
+        "total": 36.5842
+      },
+      "processing_fps": 9.46,
+      "process_rss_mb": 323.9,
+      "peak_vram_mb": 635.0,
+      "inter_disk_mb": 2.55,
+      "framing": {
+        "lock_mode": "none",
+        "framing_preset": "none",
+        "reacquisitions": 0,
+        "crop_quality_warnings": []
+      },
+      "issues": [],
+      "fallback_reason": null
+    },
+    {
+      "tag": "vid_p7_nc_modnet",
+      "cinema_preset": "natural_creator",
+      "matte_provider": "modnet:DmlExecutionProvider",
+      "depth_provider": "none",
+      "status": "completed",
+      "frames": "220->220",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 5.5296,
+        "stream_process_encode": 28.1456,
+        "audio_mux": 1.9528,
+        "total": 37.8669
+      },
+      "processing_fps": 7.82,
+      "process_rss_mb": 386.5,
+      "peak_vram_mb": 695.0,
+      "inter_disk_mb": 2.57,
+      "framing": {
+        "lock_mode": "none",
+        "framing_preset": "none",
+        "reacquisitions": 0,
+        "crop_quality_warnings": []
+      },
+      "issues": [],
+      "fallback_reason": null
+    },
+    {
+      "tag": "wa_p7_nc_pphumanseg",
+      "cinema_preset": "natural_creator",
+      "matte_provider": "pphumanseg:DmlExecutionProvider",
+      "depth_provider": "none",
+      "status": "completed",
+      "frames": "329->329",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 5.9615,
+        "stream_process_encode": 31.4894,
+        "audio_mux": 1.9664,
+        "total": 42.4898
+      },
+      "processing_fps": 10.45,
+      "process_rss_mb": 394.8,
+      "peak_vram_mb": 586.0,
+      "inter_disk_mb": 6.13,
+      "framing": {
+        "lock_mode": "none",
+        "framing_preset": "none",
+        "reacquisitions": 0,
+        "crop_quality_warnings": []
+      },
+      "issues": [],
+      "fallback_reason": null
+    },
+    {
+      "tag": "wa_p7_nc_modnet",
+      "cinema_preset": "natural_creator",
+      "matte_provider": "modnet:DmlExecutionProvider",
+      "depth_provider": "none",
+      "status": "completed",
+      "frames": "329->329",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 5.9883,
+        "stream_process_encode": 43.5834,
+        "audio_mux": 1.5895,
+        "total": 53.4039
+      },
+      "processing_fps": 7.55,
+      "process_rss_mb": 310.5,
+      "peak_vram_mb": 797.0,
+      "inter_disk_mb": 6.13,
+      "framing": {
+        "lock_mode": "none",
+        "framing_preset": "none",
+        "reacquisitions": 0,
+        "crop_quality_warnings": []
+      },
+      "issues": [],
+      "fallback_reason": null
+    },
+    {
+      "tag": "wa_p7_chest_up_9x16",
+      "cinema_preset": "natural_creator",
+      "matte_provider": "pphumanseg:DmlExecutionProvider",
+      "depth_provider": "none",
+      "status": "completed",
+      "frames": "329->329",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 18.9499,
+        "stream_process_encode": 43.6594,
+        "audio_mux": 1.7573,
+        "total": 66.8163
+      },
+      "processing_fps": 7.54,
+      "process_rss_mb": 247.0,
+      "peak_vram_mb": 662.0,
+      "inter_disk_mb": 1.86,
+      "framing": {
+        "lock_mode": "body_lock",
+        "framing_preset": "chest_up",
+        "reacquisitions": 0,
+        "crop_quality_warnings": [
+          "Vertical reframe canvas is 270x480 (source 848x480); not native 1080p vertical detail."
+        ]
+      },
+      "issues": [],
+      "fallback_reason": null
+    },
+    {
+      "tag": "s1080_p7_nc_pphumanseg",
+      "cinema_preset": "natural_creator",
+      "matte_provider": "pphumanseg:DmlExecutionProvider",
+      "depth_provider": "none",
+      "status": "completed",
+      "frames": "120->120",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 10.05,
+        "stream_process_encode": 33.6723,
+        "audio_mux": 1.4928,
+        "total": 48.7517
+      },
+      "processing_fps": 3.56,
+      "process_rss_mb": 331.8,
+      "peak_vram_mb": 829.0,
+      "inter_disk_mb": 7.16,
+      "framing": {
+        "lock_mode": "none",
+        "framing_preset": "none",
+        "reacquisitions": 0,
+        "crop_quality_warnings": []
+      },
+      "issues": [],
+      "fallback_reason": null
+    },
+    {
+      "tag": "s1080_p7_nc_modnet",
+      "cinema_preset": "natural_creator",
+      "matte_provider": "modnet:DmlExecutionProvider",
+      "depth_provider": "none",
+      "status": "completed",
+      "frames": "120->120",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 11.7135,
+        "stream_process_encode": 34.6543,
+        "audio_mux": 1.4234,
+        "total": 50.1604
+      },
+      "processing_fps": 3.46,
+      "process_rss_mb": 283.7,
+      "peak_vram_mb": 832.0,
+      "inter_disk_mb": 7.14,
+      "framing": {
+        "lock_mode": "none",
+        "framing_preset": "none",
+        "reacquisitions": 0,
+        "crop_quality_warnings": []
+      },
+      "issues": [],
+      "fallback_reason": null
+    },
+    {
+      "tag": "s1080_p5_native_fallback",
+      "cinema_preset": "none",
+      "matte_provider": "none",
+      "depth_provider": "none",
+      "status": "completed",
+      "frames": "120->120",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 9.9479,
+        "stream_process_encode": 16.729,
+        "audio_mux": 1.4772,
+        "total": 28.9612
+      },
+      "processing_fps": 7.17,
+      "process_rss_mb": 314.0,
+      "peak_vram_mb": 629.0,
+      "inter_disk_mb": 7.14,
+      "framing": {
+        "lock_mode": "none",
+        "framing_preset": "none",
+        "reacquisitions": 0,
+        "crop_quality_warnings": []
+      },
+      "issues": [],
+      "fallback_reason": null
+    }
+  ],
+  "comparisons": {
+    "vid_4way": {
+      "sheet_4way": "E:\\CreatorEngine\\output\\compare_phase7\\vid_4way_sheet.png",
+      "video_4way": "E:\\CreatorEngine\\output\\compare_phase7\\vid_4way_video.mp4"
+    },
+    "whatsapp_4way": {
+      "sheet_4way": "E:\\CreatorEngine\\output\\compare_phase7\\whatsapp_4way_sheet.png",
+      "video_4way": "E:\\CreatorEngine\\output\\compare_phase7\\whatsapp_4way_video.mp4"
+    },
+    "vid_seg_cmp": "E:\\CreatorEngine\\output\\compare_phase7\\vid_pphumanseg_vs_modnet.png",
+    "whatsapp_seg_cmp": "E:\\CreatorEngine\\output\\compare_phase7\\whatsapp_pphumanseg_vs_modnet.png"
+  }
+}
