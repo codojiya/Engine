@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from engine.env_check import run_env_check
+from engine.effects.profiles import ProfileStore
 from engine.jobs.gpu_lock import gpu_lock
 from engine.jobs.logger import JobLogger
 from engine.jobs.store import JobStore
@@ -148,6 +149,9 @@ def run_sidecar() -> int:
             elif cmd == "job_cancel":
                 job = store.update_job(args["job_id"], status="cancelled", stage="cancelled")
                 data = {"job": job}
+            elif cmd == "profiles_list":
+                ps = ProfileStore()
+                data = {"profiles": [p.to_dict() for p in ps.list_profiles()]}
             else:
                 raise ValueError(f"Unknown command: {cmd}")
             sys.stdout.write(json.dumps({"id": req_id, "type": "result", "ok": True, "data": data}) + "\n")

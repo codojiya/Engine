@@ -15,8 +15,8 @@ Updated after each stage so the run can resume cleanly after an interruption.
 | 0 | Env check, layout, test clips, benchmark | PASS | `docs/reports/stage-0.md` | 38/38 QA passed, 265.59 MB |
 | 1 | Decode, encode, audio passthrough, jobs, logs, CLI | PASS | `docs/reports/stage-1.md` | 60/60 QA passed (38 S0 + 22 S1), HARD GATE cleared |
 | 2 | Core video & audio enhancement | PASS | `docs/reports/stage-2.md` | 14/14 QA passed; samples saved (awaiting visual approval) |
-| 3 | Reference colour matching, LUTs, grading, profiles | IN_PROGRESS | — | |
-| 4 | Tracking, stabilise, reframe, export presets | PENDING | — | |
+| 3 | Reference colour matching, LUTs, grading, profiles | PASS | `docs/reports/stage-3.md` | 30/30 QA passed; samples saved (awaiting visual approval) |
+| 4 | Tracking, stabilise, reframe, export presets | IN_PROGRESS | — | |
 | 5 | Folder batch, queue, resume, auto QA engine | PENDING | — | |
 | 6 | Desktop app (Tauri 2 + React) | PENDING | — | |
 | 7 | Multi-person, compression, lens, echo reduction | PENDING | — | |
