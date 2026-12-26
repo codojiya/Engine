@@ -13,7 +13,13 @@ Updated honestly after processing real phone footage in `E:\CreatorEngine\input\
 - **Phase 3 audit & benchmark**: `docs/PHASE3_AUDIT.md`, `benchmarks/phase3_profile.json`, `benchmarks/phase3_results.json`
 - **Phase 4 audit & benchmark**: `docs/PHASE4_AUDIT.md`, `benchmarks/phase4_p3_profile.json`, `benchmarks/phase4_results.json`
 - **Phase 5 audit & benchmark**: `docs/PHASE5_AUDIT.md`, `benchmarks/phase5_native_parity.json`, `benchmarks/phase5_results.json`
-- **Project size**: `1,555.52 MB` (`1.52 GB` / `15 GB` limit)
+- **Phase 6 audit & benchmark**: `docs/PHASE6_AUDIT.md`, `benchmarks/phase6_results.json`
+- **Project size**: `1,761.98 MB` (`1.72 GB` / `15 GB` limit)
+
+## Phase 6 Status
+- Portrait matting & depth ONNX (`MODNet` Apache-2.0 `35.9 ms` DX12, `PP-HumanSeg` Apache-2.0 `2.6 ms` DX12, `MiDaS-Small` MIT `3.9 ms` DX12): **PASS** (shared cached inference, adaptive stride, temporal EMA, zero errors, `≤ 1,087 MB` VRAM)
+- Subject-aware 2D lighting + independent background control + 6 adaptive presets + matte-derived `body_lock` / `9:16` reframe: **PASS** (all 10 benchmark runs `issues: []`, `max_pts_error_s=0.0`, `48 kHz` preserved; 5-way videos & sheets saved under `output/compare_phase6/`)
+- Honest visual & perf notes: `MODNet` hair separation is clean and `9:16` framing works well; however white-wall greying on backlit clips, faint `~2–3 px` shoulder halo on darkened walls, slightly milky shirt blacks, and Python `float32` compositing speed (`3.46–4.97 fps` `480p`, `0.48–0.62 fps` `1080p`) remain for Phase 7 native C++ compositing.
 
 ## Phase 5 Status
 - Stabilized native C++ backend (quarter-res block-averaged motion gate, portable AVX2 dispatch, zero external DLLs, separable Gaussian 3×3/5×5 sharpen, exact `CleanGradeNode` CLAHE ordering): **PASS** (`creator_kernels.dll` imports only `KERNEL32.dll` + `msvcrt.dll`; `vid.mp4` `43.88 dB` / `WhatsApp` `41.71 dB` parity; `1080p` `creator` `19.83 fps`, `noise 0.587→0.462`, `mc 2.43→1.26` closing Phase 4 gap!)

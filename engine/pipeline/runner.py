@@ -28,6 +28,8 @@ import numpy as np
 import psutil
 
 from engine.audio.enhance import build_audio_filter_chain
+from engine.effects.cinema_presets import apply_cinema_preset_to_grade_cfg, get_cinema_preset
+from engine.effects.cinematography import VirtualCinematographerNode
 from engine.effects.clean_grade import (
     CleanGradeConfig,
     CleanGradeNode,
@@ -124,7 +126,12 @@ class PipelineOptions:
     enable_deblur: bool = False
     lighting_preset: str = "none"
     lighting_strength: float = 0.30
+    cinema_preset: str = "none"  # none, natural_daylight, clean_tech/clean_studio, soft_cinema, premium_podcast, neutral_documentary, auto_creator_match
+    seg_backend: str = "modnet"  # modnet, pphumanseg, auto
+    seg_stride: int = 3
+    enable_depth_blur: bool = False
     subject_lock: bool = False
+    lock_mode: str = "cinematic_follow"  # face_lock, body_lock, cinematic_follow
     target_aspect: Optional[float] = None  # e.g. 9/16 for vertical
     match_ref_path: Optional[str | Path] = None
     match_intensity: float = 0.70
@@ -274,6 +281,10 @@ def run_canonical_pipeline(
         cfg.enable_sharpen = rprof.enable_sharpen
         cfg.enable_face_lift = rprof.enable_face_lift
         cfg.enable_skin_protect = rprof.enable_skin_protect
+        active_cinema_preset = None
+        if opts.cinema_preset and opts.cinema_preset.strip().lower() != "none":
+            active_cinema_preset = get_cinema_preset(opts.cinema_preset, artifacts)
+            apply_cinema_preset_to_grade_cfg(cfg, active_cinema_preset)
         cq = opts.nvenc_cq if opts.nvenc_cq is not None else cfg.nvenc_cq
         audio_sr = artifacts.audio_sample_rate or cfg.audio_sample_rate
 
@@ -286,10 +297,27 @@ def run_canonical_pipeline(
             nodes.append(RestorationNode(rest_dec))
             node_configs.append(NodeConfig("restoration", True, rest_dec.to_dict()))
 
+        vc_node: Optional[VirtualCinematographerNode] = None
+        if active_cinema_preset is not None:
+            use_db = bool(opts.enable_depth_blur or active_cinema_preset.enable_depth_blur)
+            vc_node = VirtualCinematographerNode(
+                active_cinema_preset.lighting,
+                seg_backend=opts.seg_backend,
+                enable_depth_blur=use_db,
+                seg_stride=opts.seg_stride,
+            )
+            nodes.append(vc_node)
+            node_configs.append(NodeConfig("virtual_cinematographer", True, {
+                "preset": active_cinema_preset.name,
+                "seg_backend": vc_node.matte_provider,
+                "depth_provider": vc_node.depth_provider,
+                "simulated_2d": True,
+            }))
+
         if opts.subject_lock:
-            sl_cfg = SubjectLockConfig(enabled=True, target_aspect=opts.target_aspect)
+            sl_cfg = SubjectLockConfig(enabled=True, lock_mode=opts.lock_mode, target_aspect=opts.target_aspect)
             nodes.append(SubjectLockNode(sl_cfg, artifacts.camera_motion))
-            node_configs.append(NodeConfig("subject_lock", True, {"target_aspect": opts.target_aspect, "max_zoom": sl_cfg.max_zoom_factor}))
+            node_configs.append(NodeConfig("subject_lock", True, {"lock_mode": sl_cfg.lock_mode, "target_aspect": opts.target_aspect, "max_zoom": sl_cfg.max_zoom_factor}))
 
         grade_node: Optional[CleanGradeNode] = None
         if opts.enable_clean_grade:
@@ -302,7 +330,7 @@ def run_canonical_pipeline(
             nodes.append(CreatorMatchNode(cm_prof, intensity=opts.match_intensity))
             node_configs.append(NodeConfig("creator_match", True, {"ref": str(opts.match_ref_path), "intensity": opts.match_intensity}))
 
-        if opts.lighting_preset != "none":
+        if opts.lighting_preset != "none" and vc_node is None:
             nodes.append(FaceAwareLightingNode(opts.lighting_preset, strength=opts.lighting_strength))
             node_configs.append(NodeConfig("face_lighting", True, {"preset": opts.lighting_preset, "strength": opts.lighting_strength, "simulated": True}))
 
@@ -429,9 +457,9 @@ def run_canonical_pipeline(
                             )
 
                             if native_backend is not None and grade_node is not None:
-                                # Run optional pre-nodes (restoration deblur / subject_lock / neural restoration)
+                                # Run pre-nodes (restoration deblur / neural restoration) BEFORE grading
                                 for node in nodes:
-                                    if node.name in ("restoration", "subject_lock", "neural_restoration"):
+                                    if node.name in ("restoration", "neural_restoration"):
                                         ctx = node.process(ctx, pool)
 
                                 cur = ctx.frame_bgr
@@ -548,9 +576,9 @@ def run_canonical_pipeline(
                                     shot_cuts += 1
                                 ctx.frame_bgr = fused_out
 
-                                # Post-nodes (creator_match / face_lighting)
+                                # Post-nodes in correct order: creator_match -> virtual_cinematographer (2D matte lighting + bg + body_bbox) -> face_lighting -> subject_lock
                                 for node in nodes:
-                                    if node.name not in ("restoration", "subject_lock", "neural_restoration"):
+                                    if node.name in ("creator_match", "virtual_cinematographer", "face_lighting", "subject_lock"):
                                         ctx = node.process(ctx, pool)
                             else:
                                 if denoiser is not None:
@@ -646,6 +674,13 @@ def run_canonical_pipeline(
                 **neural_plan.to_dict(),
                 "active_provider": neural_node.active_provider if neural_node else "none",
                 "fallback_reason": neural_node.fallback_reason if neural_node else None,
+            },
+            "virtual_cinematographer": {
+                "preset": active_cinema_preset.name if active_cinema_preset else "none",
+                "matte_provider": vc_node.matte_provider if vc_node else "none",
+                "depth_provider": vc_node.depth_provider if vc_node else "none",
+                "fallback_reason": vc_node.fallback_reason if vc_node else None,
+                "simulated_2d_lighting": bool(vc_node is not None),
             },
             "verification": qa_rep.to_dict(),
             "plan": plan.to_dict(),

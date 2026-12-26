@@ -1,5 +1,5 @@
-"""Subject Lock node (Phase 2): connects tracking, stabilization, dynamic headroom,
-smooth digital camera follow, vertical reframing, and max-crop guardrails to rendering.
+"""Subject Lock node (Phase 6): motion-aware face lock, body lock, cinematic follow,
+headroom, subject reacquisition, stabilization, vertical reframing, and max-crop guard.
 """
 
 from __future__ import annotations
@@ -10,19 +10,24 @@ from typing import Optional, Tuple
 import cv2
 import numpy as np
 
+from engine.effects.cinematography import compute_body_bbox_from_matte
 from engine.effects.stabilise import compute_reframe_crop, smooth_transforms
 from engine.pipeline.nodes import BoundedBufferPool, FrameContext, PipelineNode
+
+LOCK_MODES: Tuple[str, ...] = ("face_lock", "body_lock", "cinematic_follow")
 
 
 @dataclass
 class SubjectLockConfig:
     enabled: bool = False
+    lock_mode: str = "cinematic_follow"  # "face_lock", "body_lock", "cinematic_follow"
     target_aspect: Optional[float] = None  # None = keep source aspect; 9/16 = vertical; 16/9 = landscape
     headroom_ratio: float = 0.34  # eye/face-center vertical target inside crop
     follow_smoothing: float = 0.12  # EMA factor for smooth digital camera follow
     max_zoom_factor: float = 1.25  # strict crop limit to prevent excessive quality loss
     stabilize: bool = True
     stabilize_radius: int = 12
+    reacquire_hold_frames: int = 24  # hold smooth framing gracefully if subject briefly leaves/occludes
 
 
 class SubjectLockNode(PipelineNode):
@@ -32,8 +37,11 @@ class SubjectLockNode(PipelineNode):
 
     def __init__(self, config: SubjectLockConfig, camera_motion: Optional[list[Tuple[float, float, float]]] = None) -> None:
         self.cfg = config
+        self.lock_mode = config.lock_mode if config.lock_mode in LOCK_MODES else "cinematic_follow"
         self._ema_cx: Optional[float] = None
         self._ema_cy: Optional[float] = None
+        self._frames_lost: int = 0
+        self.reacquisitions: int = 0
         self._smoothed_deltas = smooth_transforms(camera_motion or [], radius=config.stabilize_radius) if config.stabilize else []
 
     def process(self, ctx: FrameContext, pool: BoundedBufferPool) -> FrameContext:
@@ -42,24 +50,48 @@ class SubjectLockNode(PipelineNode):
         frame = ctx.frame_bgr
         h, w = frame.shape[:2]
 
-        # Tracked center with headroom bias
-        if ctx.track.face_bbox is not None:
+        # Derive body_bbox from shared portrait matte if available (replaces missing OpenCV 5.1 HOG!)
+        body_bbox = ctx.track.body_bbox
+        if body_bbox is None and ctx.state.get("subject_matte_u8") is not None:
+            body_bbox = compute_body_bbox_from_matte(ctx.state["subject_matte_u8"])
+            ctx.track.body_bbox = body_bbox
+
+        # Choose target center according to lock_mode
+        raw_target: Optional[Tuple[float, float]] = None
+        if self.lock_mode == "face_lock" and ctx.track.face_bbox is not None:
             fx, fy, fw, fh = ctx.track.face_bbox
-            raw_cx = fx + fw * 0.5
-            raw_cy = fy + fh * 0.5 + (0.5 - self.cfg.headroom_ratio) * (h * 0.25)
-        elif ctx.track.body_bbox is not None:
-            bx, by, bw, bh = ctx.track.body_bbox
-            raw_cx = bx + bw * 0.5
-            raw_cy = by + bh * 0.35
+            raw_target = (fx + fw * 0.5, fy + fh * 0.5 + (0.5 - self.cfg.headroom_ratio) * (h * 0.25))
+        elif self.lock_mode == "body_lock" and body_bbox is not None:
+            bx, by, bw, bh = body_bbox
+            raw_target = (bx + bw * 0.5, by + bh * 0.36)
+        elif ctx.track.face_bbox is not None:
+            fx, fy, fw, fh = ctx.track.face_bbox
+            raw_target = (fx + fw * 0.5, fy + fh * 0.5 + (0.5 - self.cfg.headroom_ratio) * (h * 0.25))
+        elif body_bbox is not None:
+            bx, by, bw, bh = body_bbox
+            raw_target = (bx + bw * 0.5, by + bh * 0.36)
+
+        if raw_target is not None:
+            if self._frames_lost > 0:
+                self.reacquisitions += 1
+            self._frames_lost = 0
+            raw_cx, raw_cy = raw_target
         else:
-            raw_cx, raw_cy = w * 0.5, h * 0.5
+            self._frames_lost += 1
+            if self._ema_cx is not None and self._frames_lost <= self.cfg.reacquire_hold_frames:
+                # Hold last known smooth framing gracefully during brief occlusion
+                raw_cx, raw_cy = self._ema_cx, self._ema_cy
+            else:
+                raw_cx, raw_cy = w * 0.5, h * 0.5
 
         if self._ema_cx is None or self._ema_cy is None:
             self._ema_cx, self._ema_cy = raw_cx, raw_cy
         else:
-            a = max(0.02, min(0.5, self.cfg.follow_smoothing))
-            self._ema_cx = self._ema_cx * (1.0 - a) + raw_cx * a
-            self._ema_cy = self._ema_cy * (1.0 - a) + raw_cy * a
+            base_a = max(0.02, min(0.5, self.cfg.follow_smoothing))
+            # Slightly slower gentle pan in cinematic_follow mode
+            eff_a = base_a * 0.72 if self.lock_mode == "cinematic_follow" else base_a
+            self._ema_cx = self._ema_cx * (1.0 - eff_a) + raw_cx * eff_a
+            self._ema_cy = self._ema_cy * (1.0 - eff_a) + raw_cy * eff_a
 
         # Optional optical-flow stabilization micro-shift (clamped)
         dx, dy = 0.0, 0.0
@@ -71,12 +103,10 @@ class SubjectLockNode(PipelineNode):
         cx = float(max(0.0, min(w, self._ema_cx + dx)))
         cy = float(max(0.0, min(h, self._ema_cy + dy)))
 
-        # Compute crop respecting target_aspect and strict max_zoom_factor
+        # Vertical / custom aspect reframe
         if self.cfg.target_aspect is not None and self.cfg.target_aspect > 0:
             x, y, cw, ch = compute_reframe_crop(w, h, self.cfg.target_aspect, (cx, cy))
-            # Enforce crop limit only when reframing doesn't exceed target aspect requirement
-            crop = frame[y:y + ch, x:x + cw]
-            ctx.frame_bgr = crop
+            ctx.frame_bgr = frame[y:y + ch, x:x + cw]
             return ctx
 
         # Same-aspect smooth follow + stabilize zoom strictly capped at max_zoom_factor

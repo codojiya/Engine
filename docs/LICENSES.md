@@ -64,6 +64,9 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | `realesrgan-ncnn-vulkan` (`v0.2.5.0`) + `realesrgan-x4plus` weights | `xinntao/Real-ESRGAN` release `realesrgan-ncnn-vulkan-20220424-windows.zip` | 45,474,481 bytes (zip) | `abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d` | **MIT** (wrapper) / **BSD-3-Clause** (Real-ESRGAN code, weights & ncnn) | **Downloaded for separate test only** |
 | `scunet_color_real_psnr.onnx` (+ `.onnx.data`) | `Heliosoph/scunet-onnx` (upstream `cszn/SCUNet`) | 76,936,854 bytes total | `231be201...4e88c` / `98825ea1...f3feb` | **MIT** (`LICENSE.txt` upstream) / **Apache-2.0** (HF wrapper) | **Downloaded — optional Phase 5 denoiser (OFF by default)** |
 | `dncnn.onnx` (+ `dncnn.data`) | `qualcomm/DnCNN` (`dncnn-onnx-float.zip` v0.70.0) | 2,295,549 bytes (extracted) | `fba6e595...b9d2` (zip) | **MIT** | **Downloaded — optional Phase 5 luma denoiser (OFF by default)** |
+| `modnet.onnx` | `Xenova/modnet` (`onnx/model.onnx`) | 25,888,640 bytes | `07c308cf...584df9` | **Apache-2.0** | **Downloaded — Phase 6 portrait matting (`DmlExecutionProvider`)** |
+| `pphumanseg_2023mar.onnx` | `opencv/human_segmentation_pphumanseg` | 6,163,938 bytes | `552d8a98...ddf24` | **Apache-2.0** | **Downloaded — Phase 6 lightweight segmentation (`DmlExecutionProvider`)** |
+| `midas_v21_small_256.onnx` | `simonguest/midas_v21_small_256x256-ONNX` | 33,204,223 bytes | `32fadaa4...b138f` | **MIT** | **Downloaded — Phase 6 monocular depth (`DmlExecutionProvider`)** |
 
 Evaluated but **NOT downloaded** in Phase 5 (documented in `docs/PHASE5_AUDIT.md`):
 - `opencv/deblurring_nafnet` (`deblurring_nafnet_2025may.onnx`, ~91.7 MB) — **MIT** (commercial OK; candidate for future deblurring)
