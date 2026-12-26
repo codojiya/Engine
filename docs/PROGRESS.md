@@ -1,6 +1,6 @@
-# Creator Engine — Run Progress
+# Creator Engine — Run Progress & Feature Status
 
-Updated after each stage so the run can resume cleanly after an interruption.
+Updated honestly after processing real phone footage in `E:\CreatorEngine\input\`.
 
 - **Repo root**: `E:\CreatorEngine`
 - **Python**: `3.13.5` (`E:\CreatorEngine\.venv`)
@@ -8,18 +8,53 @@ Updated after each stage so the run can resume cleanly after an interruption.
 - **Size limit**: `15 GB`
 - **FFmpeg**: GPL-3.0 build (`C:\ffmpeg\bin\ffmpeg.exe`) — local dev only
 - **Rust**: Reuses existing toolchain (`C:\Users\Birendra Archana\.rustup`), `CARGO_HOME` and `CARGO_TARGET_DIR` on `E:`
+- **Models downloaded**: `face_detection_yunet.onnx` (MIT, 232,589 bytes, OpenCV Zoo)
 
 ## Stage Status
 | Stage | Name | Status | Report | Notes |
 |---|---|---|---|---|
-| 0 | Env check, layout, test clips, benchmark | PASS | `docs/reports/stage-0.md` | 38/38 QA passed, 265.59 MB |
-| 1 | Decode, encode, audio passthrough, jobs, logs, CLI | PASS | `docs/reports/stage-1.md` | 60/60 QA passed (38 S0 + 22 S1), HARD GATE cleared |
-| 2 | Core video & audio enhancement | PASS | `docs/reports/stage-2.md` | 14/14 QA passed; samples saved (awaiting visual approval) |
-| 3 | Reference colour matching, LUTs, grading, profiles | PASS | `docs/reports/stage-3.md` | 30/30 QA passed; samples saved (awaiting visual approval) |
-| 4 | Tracking, stabilise, reframe, export presets | PASS | `docs/reports/stage-4.md` | 22/22 QA passed; OpenCV 5.1 detector caveat noted |
-| 5 | Folder batch, queue, resume, auto QA engine | PASS | `docs/reports/stage-5.md` | 16/16 QA passed |
-| 6 | Desktop app (Tauri 2 + React) | PASS | `docs/reports/stage-6.md` | 8/8 QA passed; Vite/TS dist built; `cargo build` deferred |
-| 7 | Multi-person, compression, lens, echo reduction | PASS | `docs/reports/stage-7.md` | 9/9 QA passed; samples saved (awaiting visual approval) |
-| 8 | Subject separation, depth, bokeh, relighting | PASS | `docs/reports/stage-8.md` | 11/11 QA passed; samples saved (awaiting visual approval) |
-| 9 | Motion deblur, upscale, face detail (off by default) | PASS | `docs/reports/stage-9.md` | 24/24 QA passed; samples saved (awaiting visual approval) |
-| 10 | Installer, licence review, user docs | PASS | `docs/reports/stage-10.md` | Docs/licences/script complete; 194/194 full suite passed; `0.695 GB` used |
+| 0 | Env check, layout, test clips, benchmark | PASS | `docs/reports/stage-0.md` | 38/38 tests passed |
+| 1 | Decode, encode, audio passthrough, jobs, logs, CLI | PASS | `docs/reports/stage-1.md` | 22/22 tests passed; real clip probed & encoded via `h264_nvenc` |
+| 2 | Core video & audio enhancement | PASS | `docs/reports/stage-2.md` | 14/14 tests passed; basic video + audio cleanup verified on real clip |
+| 3 | Reference colour matching, LUTs, grading, profiles | PASS | `docs/reports/stage-3.md` | 30/30 tests passed; synthetic/unit verified only |
+| 4 | Tracking, stabilise, reframe, export presets | PASS | `docs/reports/stage-4.md` | 22/22 tests passed; YuNet face tracking verified on real clip |
+| 5 | Folder batch, queue, resume, auto QA engine | PASS | `docs/reports/stage-5.md` | 16/16 tests passed; real overlap decode/trim fixed & verified on real clip |
+| 6 | Desktop app (Tauri 2 + React) | PARTIAL | `docs/reports/stage-6.md` | Frontend `dist/` builds cleanly (8/8 static tests); native `cargo tauri build` & interactive playback not built/verified |
+| 7 | Multi-person, compression, lens, echo reduction | PASS (unit/synth) | `docs/reports/stage-7.md` | 9/9 tests passed; synthetic/unit only |
+| 8 | Subject separation, depth, bokeh, relighting | PASS (unit/synth) | `docs/reports/stage-8.md` | 11/11 tests passed; fallback radial mask only (no neural matting/depth weights) |
+| 9 | Motion deblur, upscale, face detail (off by default) | PASS (unit/synth) | `docs/reports/stage-9.md` | 24/24 tests passed; DSP/Lanczos fallback only (no neural SR/face-restore weights) |
+| 10 | Installer, licence review, user docs | PARTIAL | `docs/reports/stage-10.md` | Docs, licences, packaging script complete; `.exe`/`.msi` installer not compiled |
+
+## Honest Feature Status Matrix
+Status labels: **working on real footage** | **synthetic only** | **placeholder** | **not built**
+
+| Feature | Status | Details |
+|---|---|---|
+| Environment check & cache isolation (`env.ps1`, `env_check.py`) | **working on real footage** | Verified on machine, all caches/temps on `E:` |
+| Probe media metadata (`probe.py`: codecs, duration, fps, colour, audio) | **working on real footage** | Verified on `WhatsApp Video 2026-12-26 at 10.01.32 PM.mp4` |
+| End-to-end single command (`engine process <file> --enable-basic`) | **working on real footage** | Runs analyze → plan → YuNet face track → segmented render → audio cleanup → mux → verify |
+| Segmented render with overlap decode/trim + CPU fallback (`queue_runner.py`) | **working on real footage** | 6 segments with `0.25 s` overlap decoded & trimmed, joined, single-stream audio muxed |
+| NVENC hardware encode (`h264_nvenc`) | **working on real footage** | Used on real clip (`fallback_from: null`, peak VRAM `326 MB`) |
+| Exposure, white balance, highlight recovery, denoise (`hqdn3d`), sharpen (`unsharp`) | **working on real footage** | Applied via FFmpeg `vf_chain` in `engine process --enable-basic` |
+| Audio cleanup (highpass, `afftdn`, voice clarity EQ/comp, `loudnorm`) | **working on real footage** | Applied as one continuous stream during mux |
+| Automatic diagnosis & plan builder (`build_auto_plan`) | **working on real footage** | Flagged `clipped_highlights` (12.12%) and `soft_focus` (68.2) on real clip |
+| Output verification & source SHA-256 immutability (`verify_output`) | **working on real footage** | Source hash unchanged, duration delta `0.092 s`, audio & resolution preserved |
+| YuNet face detection & `SubjectTracker` (`face_detection_yunet.onnx`, MIT) | **working on real footage** | 109 detections / 110 sampled frames, 1 continuous track |
+| SQLite job store, JSONL logs, GPU mutex | **working on real footage** | Used during real clip processing |
+| HDR → SDR tone mapping (`zscale` + `tonemap=hable`) | **synthetic only** | Not yet exercised on real HDR phone footage |
+| VFR timestamp preservation (`-fps_mode passthrough`) | **synthetic only** | Real WhatsApp clip was CFR (`is_vfr: false`) |
+| Rotated metadata auto-orientation | **synthetic only** | Real WhatsApp clip had `rotation: 0` |
+| Reference colour matching, Lab transfer, skin-tone mask, `.cube` LUT, grading, profiles | **synthetic only** | Unit & FFmpeg `lut3d` tested on synthetic clips; not run on real clip yet |
+| Optical-flow stabilisation, reframing crops, face exposure, export presets (Reels/Shorts/YT/LinkedIn) | **synthetic only** | Unit & synthetic clip tested; not run on real clip yet |
+| Folder batch SHA-256 dedupe (`enqueue_folder`) & fallback policy (`apply_fallback_policy`) | **synthetic only** | Unit/temp-folder tested |
+| Active-speaker tracking (`ActiveSpeakerTracker`) | **synthetic only** | Unit tested with synthetic dual-face detections |
+| Deblocking (`apply_deblock`/`build_deblock_vf`), lens correction, chromatic aberration fix, echo DSP | **synthetic only** | Unit & synthetic clip tested |
+| Aperture bokeh, FG/BG colour split, 6 lighting presets | **synthetic only** | Works on any `[0,1]` mask; currently uses radial elliptical fallback mask |
+| Motion deblur (Wiener FFT), tiled Lanczos4 upscale, face detail micro-contrast | **synthetic only** | Classical DSP/Lanczos fallback, off by default |
+| Body / person detection (`detect_bodies`) | **placeholder** | OpenCV 5.1 removed `HOGDescriptor`; returns `[]` (`none_model_required`) |
+| Desktop UI (`desktop/src/App.tsx`) | **placeholder** | Builds cleanly (`vite build`), 5 screens exist, **but** live `<video>` playback, drag-drop handlers, profile dialogs, queue pause/retry buttons are disabled/unwired |
+| Neural portrait matting / segmentation (MODNet/RVM) | **not built** | No ONNX weights downloaded |
+| Neural monocular depth estimation | **not built** | No ONNX weights downloaded |
+| Neural echo/dereverb, neural super-resolution, neural face restoration | **not built** | No ONNX weights downloaded |
+| Native Tauri desktop executable / `.msi`/`.exe` installer | **not built** | `cargo tauri build` not run; `scripts/build_installer.ps1` only |
+| Local offline `.woff2` font bundles (Inter, JetBrains Mono) | **not built** | CSS font stacks only |

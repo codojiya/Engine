@@ -4,19 +4,30 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 import sys
+import threading
+import time
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
-from engine.env_check import run_env_check
+import cv2
+
+from engine.audio.enhance import build_audio_filter_chain
+from engine.effects.basic_video import build_stage2_vf_chain
 from engine.effects.profiles import ProfileStore
+from engine.env_check import run_env_check
 from engine.jobs.gpu_lock import gpu_lock
 from engine.jobs.logger import JobLogger
+from engine.jobs.queue_runner import render_segmented_with_resume
 from engine.jobs.store import JobStore
 from engine.media.ffmpeg_io import transcode_passthrough
 from engine.media.hashes import sha256_file
 from engine.media.probe import probe_media
+from engine.planner.auto_plan import build_auto_plan
 from engine.planner.plan import EnhancementPlan
+from engine.quality.qa_check import verify_output
+from engine.tracking.subject import SubjectTracker, detect_faces, get_detector_status
 
 DEFAULT_OUTPUT_DIR = Path(r"E:\CreatorEngine\output")
 
@@ -105,6 +116,219 @@ def cmd_resume(job_id: str, store: JobStore | None = None) -> Dict[str, Any]:
     return cmd_render(job["source_path"], job["output_path"], store=js, job_id=job_id)
 
 
+def _sample_vram_mb() -> int | None:
+    try:
+        r = subprocess.run(
+            ["nvidia-smi", "--query-gpu=memory.used", "--format=csv,noheader,nounits"],
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+        if r.returncode == 0 and r.stdout.strip():
+            return int(float(r.stdout.strip().splitlines()[0]))
+    except Exception:
+        pass
+    return None
+
+
+def _run_face_tracking(src_path: Path, sample_every: int = 3) -> Dict[str, Any]:
+    status = get_detector_status()
+    if status["face_backend"] == "none_model_required":
+        return {"enabled": False, "backend": status["face_backend"], "frames_checked": 0, "detections": 0, "tracks": 0}
+    cap = cv2.VideoCapture(str(src_path))
+    if not cap.isOpened():
+        return {"enabled": False, "backend": status["face_backend"], "error": "Failed to open video"}
+    tracker = SubjectTracker()
+    checked = 0
+    total_dets = 0
+    track_ids: set[int] = set()
+    idx = 0
+    try:
+        while True:
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                break
+            if idx % max(1, sample_every) == 0:
+                dets = detect_faces(frame)
+                total_dets += len(dets)
+                tracks = tracker.update(dets)
+                for t in tracks:
+                    track_ids.add(t.track_id)
+                checked += 1
+            idx += 1
+    finally:
+        cap.release()
+    primary = tracker.get_primary_track()
+    return {
+        "enabled": True,
+        "backend": status["face_backend"],
+        "frames_checked": checked,
+        "total_frames": idx,
+        "sample_every": sample_every,
+        "detections": total_dets,
+        "unique_track_ids": len(track_ids),
+        "primary_track_id": primary.track_id if primary else None,
+        "primary_bbox": list(primary.bbox) if primary else None,
+    }
+
+
+def cmd_process(
+    file_path: str,
+    out_path: str | None = None,
+    *,
+    enable_basic: bool = False,
+    encoder: str = "h264_nvenc",
+    segment_s: float = 2.0,
+    overlap_s: float = 0.25,
+    store: JobStore | None = None,
+) -> Dict[str, Any]:
+    """One command end-to-end: analyze -> plan -> face track -> segmented enhance -> audio mux -> verify."""
+    t0 = time.perf_counter()
+    peak_vram = _sample_vram_mb() or 0
+    stop_vram = threading.Event()
+
+    def _poll() -> None:
+        nonlocal peak_vram
+        while not stop_vram.is_set():
+            v = _sample_vram_mb()
+            if v is not None and v > peak_vram:
+                peak_vram = v
+            time.sleep(0.1)
+
+    vt = threading.Thread(target=_poll, daemon=True)
+    vt.start()
+
+    try:
+        fp = Path(file_path)
+        out = Path(out_path) if out_path else DEFAULT_OUTPUT_DIR / f"{fp.stem}_enhanced{fp.suffix}"
+        if fp.resolve() == out.resolve():
+            raise ValueError("Refusing to overwrite source video.")
+
+        # 1. Analyze & auto-plan
+        diag = build_auto_plan(fp, auto_enable_visual_effects=False)
+        src_hash = diag["plan"]["source_sha256"]
+        vm = diag["video_metrics"]
+        plan_dict = diag["plan"]
+
+        # 2. Build effect chains (OFF by default unless enable_basic=True)
+        vf_params: Dict[str, dict] = {}
+        af_chain: List[str] = []
+        effects_applied: List[str] = []
+        if enable_basic:
+            # Exposure: gentle lift if dark, subtle neutral balance otherwise
+            ev = 0.35 if vm["mean_luma"] < 110.0 else (0.12 if vm["mean_luma"] < 130.0 else 0.05)
+            vf_params["exposure"] = {"enabled": True, "strength": 0.6, "ev": ev}
+            effects_applied.append(f"exposure(ev={ev},strength=0.6)")
+
+            # White balance: gentle correction using diagnosed gains
+            vf_params["white_balance"] = {"enabled": True, "strength": 0.5, "gains_bgr": vm["wb_gains_bgr"]}
+            effects_applied.append(f"white_balance(gains={vm['wb_gains_bgr']},strength=0.5)")
+
+            # Highlight recovery if diagnosed (> 2%)
+            if vm["highlight_clip_pct"] > 2.0:
+                hr_s = round(min(0.7, vm["highlight_clip_pct"] / 18.0), 2)
+                vf_params["highlight_recovery"] = {"enabled": True, "strength": hr_s}
+                effects_applied.append(f"highlight_recovery(strength={hr_s})")
+
+            # Denoise: gentle floor on clean clips, stronger on noisy clips
+            dn_s = round(min(0.7, max(0.2, (vm["noise_sigma"] - 1.5) / 10.0 + 0.2)), 2)
+            vf_params["denoise"] = {"enabled": True, "strength": dn_s}
+            effects_applied.append(f"denoise(hqdn3d,strength={dn_s})")
+
+            # Sharpen: mild crispness, stronger if soft
+            sh_s = round(0.45 if vm["sharpness_laplacian"] < 80.0 else 0.25, 2)
+            vf_params["sharpen"] = {"enabled": True, "strength": sh_s}
+            effects_applied.append(f"sharpen(unsharp,strength={sh_s})")
+
+            # Audio cleanup (only if clip has audio)
+            if diag["media"]["has_audio"]:
+                af_chain = build_audio_filter_chain(
+                    highpass_enabled=True,
+                    highpass_hz=80.0,
+                    denoise_enabled=True,
+                    denoise_nr_db=10.0,
+                    voice_clarity_enabled=True,
+                    clarity_strength=0.45,
+                    loudness_enabled=True,
+                    target_lufs=-16.0,
+                    true_peak_db=-1.5,
+                )
+                effects_applied.append("audio_cleanup(highpass+afftdn+clarity+loudnorm)")
+
+            plan_dict["notes"].append("Basic enhancement effects explicitly enabled for this run.")
+            plan_dict["applied_vf_chain"] = build_stage2_vf_chain(vf_params)
+            plan_dict["applied_af_chain"] = af_chain
+
+        vf_chain = build_stage2_vf_chain(vf_params)
+
+        # 3. Create job & log
+        js = store or JobStore()
+        job = js.create_job(str(fp.resolve()), src_hash, str(out.resolve()), plan_dict)
+        jid = job["id"]
+        logger = JobLogger(jid)
+        logger.info("process_start", f"Processing {fp.name}", {"enable_basic": enable_basic, "encoder": encoder})
+
+        # 4. Face tracking (YuNet ONNX when present)
+        tracking = _run_face_tracking(fp, sample_every=3)
+        if tracking.get("enabled"):
+            effects_applied.append(f"face_tracking({tracking['backend']},dets={tracking['detections']},tracks={tracking['unique_track_ids']})")
+        logger.info("face_tracking", "Face tracking complete", tracking)
+
+        # 5. Segmented render with real overlap decode/trim + single-stream audio mux
+        with gpu_lock():
+            seg_res = render_segmented_with_resume(
+                jid,
+                fp,
+                out,
+                js,
+                segment_s=segment_s,
+                overlap_s=overlap_s,
+                video_encoder=encoder,
+                vf_chain=vf_chain,
+                af_chain=af_chain,
+            )
+
+        # 6. Verify output & source immutability
+        qa_rep = verify_output(fp, out, src_hash)
+        if not qa_rep.passed:
+            js.update_job(jid, status="flagged", flagged=True, error_message="; ".join(qa_rep.issues))
+            logger.error("verify_failed", "; ".join(qa_rep.issues))
+        else:
+            logger.info("verify_passed", "Output verified", qa_rep.metrics)
+
+        elapsed_s = round(time.perf_counter() - t0, 3)
+        report = {
+            "job_id": jid,
+            "source": str(fp.resolve()),
+            "output": str(out.resolve()),
+            "status": "completed" if qa_rep.passed else "flagged",
+            "elapsed_s": elapsed_s,
+            "peak_vram_mb": peak_vram if peak_vram > 0 else None,
+            "encoder_used": seg_res["encoder_used"],
+            "fallback_from": seg_res["fallback_from"],
+            "segments_total": seg_res["segments_total"],
+            "overlap_s": seg_res["overlap_s"],
+            "effects_applied": effects_applied,
+            "vf_chain": vf_chain,
+            "af_chain": af_chain,
+            "face_tracking": tracking,
+            "diagnosis": {
+                "video_metrics": vm,
+                "audio_metrics": diag["audio_metrics"],
+                "quality_assessment": diag["quality_assessment"],
+                "recommended_profile": diag["recommended_profile"],
+            },
+            "verification": qa_rep.to_dict(),
+        }
+        report_path = out.with_suffix(out.suffix + ".report.json")
+        report_path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        return report
+    finally:
+        stop_vram.set()
+        vt.join(timeout=1.0)
+
+
 def cmd_batch(folder_path: str) -> Dict[str, Any]:
     folder = Path(folder_path)
     if not folder.is_dir():
@@ -178,6 +402,14 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("-o", "--out", default=None)
     pr.add_argument("--encoder", default="h264_nvenc")
 
+    pproc = sub.add_parser("process", help="End-to-end: analyze, plan, track, segmented enhance, mux, verify")
+    pproc.add_argument("file")
+    pproc.add_argument("-o", "--out", default=None)
+    pproc.add_argument("--enable-basic", action="store_true", help="Enable basic exposure/WB/denoise/sharpen/audio cleanup")
+    pproc.add_argument("--encoder", default="h264_nvenc")
+    pproc.add_argument("--segment-s", type=float, default=2.0)
+    pproc.add_argument("--overlap-s", type=float, default=0.25)
+
     pb = sub.add_parser("batch", help="Process all videos in folder")
     pb.add_argument("folder")
 
@@ -197,6 +429,15 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(cmd_preview(args.file, args.out), indent=2))
     elif args.command == "render":
         print(json.dumps(cmd_render(args.file, args.out, encoder=args.encoder), indent=2))
+    elif args.command == "process":
+        print(json.dumps(cmd_process(
+            args.file,
+            args.out,
+            enable_basic=args.enable_basic,
+            encoder=args.encoder,
+            segment_s=args.segment_s,
+            overlap_s=args.overlap_s,
+        ), indent=2))
     elif args.command == "batch":
         print(json.dumps(cmd_batch(args.folder), indent=2))
     elif args.command == "resume":

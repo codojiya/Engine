@@ -54,8 +54,11 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | JetBrains Mono (CSS stack) | Apercu Mono Pro | SIL OFL 1.1 | Referenced in `tokens.css`; local `.woff2` bundle deferred |
 
 ## Model Weights (`E:\CreatorEngine\models\`)
-None downloaded yet. Planned registry in `engine/models/registry.py`:
-- `face_detection_yunet.onnx` (MIT) — not downloaded
+| Model File | Source | Size | SHA-256 | Licence | Status |
+|---|---|---|---|---|---|
+| `face_detection_yunet.onnx` | `opencv/opencv_zoo` `models/face_detection_yunet/face_detection_yunet_2023mar.onnx` | 232,589 bytes | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` | **MIT** | **Downloaded & verified** |
+
+Planned (not downloaded):
 - `portrait_matte.onnx` (Apache-2.0, verify before download) — not downloaded
 - `depth_small.onnx` (Apache-2.0, verify before download) — not downloaded
 - `upscale_x2.onnx` (BSD-3-Clause, verify before download) — not downloaded
