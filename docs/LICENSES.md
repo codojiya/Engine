@@ -46,6 +46,7 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | Tool | Version | Licence |
 |---|---|---|
 | Rust / Cargo (existing) | 1.98.1 | MIT / Apache-2.0 |
+| GCC / MinGW-w64 (`w64devkit`, local) | 16.2.0 (`g++.exe`, `libgomp-1.dll`) | GPL-3.0 with GCC Runtime Library Exception |
 | Node.js / npm / pnpm | 24.12.0 / 11.6.2 / 11.9.0 | MIT / Artistic-2.0 |
 
 ## Fonts

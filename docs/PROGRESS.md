@@ -11,7 +11,15 @@ Updated honestly after processing real phone footage in `E:\CreatorEngine\input\
 - **Models downloaded**: `face_detection_yunet.onnx` (MIT, 232,589 bytes, OpenCV Zoo); `realesrgan-ncnn-vulkan` v0.2.5.0 (MIT/BSD-3-Clause, separate test only)
 - **Phase 2 audit & benchmark**: `docs/PHASE2_AUDIT.md`, `benchmarks/phase2_results.json`
 - **Phase 3 audit & benchmark**: `docs/PHASE3_AUDIT.md`, `benchmarks/phase3_profile.json`, `benchmarks/phase3_results.json`
-- **Project size**: `1,206.82 MB` (`1.18 GB` / `15 GB` limit; `work/` cleaned down to `39.16 MB`)
+- **Phase 4 audit & benchmark**: `docs/PHASE4_AUDIT.md`, `benchmarks/phase4_p3_profile.json`, `benchmarks/phase4_results.json`
+- **Project size**: `1,213.2 MB` (`1.18 GB` / `15 GB` limit)
+
+## Phase 4 Status
+- Hardware-independent backend interface (`engine/pipeline/backends.py`: `auto` | `native_cpp` | `cpu_python`): **PASS**
+- Fused OpenMP C++ kernel (`engine/native/creator_kernels.cpp` → `creator_kernels.dll`, `369,423 B`): **PASS** (`19.7×` faster pixel loop vs Python; `7.10×–11.60×` end-to-end `1080p` `creator` speedup)
+- `1080p` `creator` throughput: **PASS** (`17.60 fps` throttled run / `40.96 fps` turbo run; cleared `10 FPS` & `15 FPS` milestones in both runs; `fast`: `20.17–44.37 fps`; `480p` `creator`: `64.26–89.49 fps`; `480p` `fast`: `73.83–136.35 fps`)
+- Temporal shot-cut reset + plateau round-to-nearest denoiser + `black_lift` parity fix: **PASS** (`WhatsApp` `mc_residual` improved `11.80→11.67`, beating P3 `11.76`; `max_pts_error_s=0.0`, exact frames `220→220` / `329→329` / `120→120`, `48 kHz` preserved)
+- Honest remaining notes: `synth_1080p` `native_cpp` has slightly higher noise/residual than `cpu_python` (`0.618` vs `0.481`, `mc 2.07` vs `1.33`); RTX 2050 4 GB not physically tested; no real `1080p` phone clip in `input/`.
 
 ## Phase 3 Status
 - Profiling & OpenCL-vs-CPU decision: **PASS** (CPU SIMD 2.15–5.4× faster than OpenCL UMat due to transfer overhead)

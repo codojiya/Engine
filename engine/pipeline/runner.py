@@ -28,7 +28,7 @@ import numpy as np
 import psutil
 
 from engine.audio.enhance import build_audio_filter_chain
-from engine.effects.clean_grade import CleanGradeConfig, CleanGradeNode
+from engine.effects.clean_grade import CleanGradeConfig, CleanGradeNode, build_combined_bgr_lut_u8
 from engine.effects.creator_match import CreatorMatchNode, analyze_reference_image
 from engine.effects.face_lighting import FaceAwareLightingNode
 from engine.effects.restoration import RestorationNode, plan_restoration
@@ -38,6 +38,7 @@ from engine.jobs.store import JobStore
 from engine.media.hashes import sha256_file
 from engine.media.probe import probe_media
 from engine.pipeline.analysis_pass import analyze_video_streaming, interpolate_track_states
+from engine.pipeline.backends import NativeCppBackend, get_backend_capabilities, select_backend
 from engine.pipeline.profiles import get_runtime_profile
 from engine.pipeline.nodes import (
     AnalysisArtifacts,
@@ -110,6 +111,7 @@ class _MotionGatedTemporalDenoiser:
 class PipelineOptions:
     preset_path: str | Path = r"E:\CreatorEngine\data\presets\clean_grade.json"
     runtime_profile: str = "creator"  # "fast", "creator", or "studio"
+    backend: str = "auto"  # "auto", "native_cpp", or "cpu_python"
     enable_clean_grade: bool = True
     enable_restoration: bool = True
     enable_deblur: bool = False
@@ -317,16 +319,37 @@ def run_canonical_pipeline(
         all_tracks = interpolate_track_states(artifacts.track_keyframes, artifacts.nb_frames)
         pool = BoundedBufferPool(max_buffers=8)
 
+        # Select processing backend ("native_cpp" fused OpenMP vs "cpu_python" fallback)
+        chosen_backend = select_backend(opts.backend)
+        native_backend: Optional[NativeCppBackend] = None
+        if chosen_backend == "native_cpp" and opts.enable_clean_grade:
+            native_backend = NativeCppBackend()
+            # Remove CleanGradeNode from Python node loop when fused native handles it
+            nodes = [n for n in nodes if n.name != "clean_grade"]
+
         # Temporal denoiser (motion-gated, zero ghosting, zero disk I/O)
-        denoiser: Optional[_MotionGatedTemporalDenoiser] = None
+        t_str = 0.0
+        s_str = 0.0
         if rprof.enable_temporal_denoise and rest_dec and (rest_dec.denoise_enabled or rest_dec.deblock_enabled):
             t_str = min(0.42, 0.16 + artifacts.noise_sigma * 0.08 + max(0.0, artifacts.blocking_ratio - 1.0) * 0.22)
             s_str = min(0.24, 0.08 + artifacts.noise_sigma * 0.05) if rprof.enable_spatial_denoise else 0.0
+
+        denoiser: Optional[_MotionGatedTemporalDenoiser] = None
+        if native_backend is None and (t_str > 0.0 or s_str > 0.0):
             denoiser = _MotionGatedTemporalDenoiser(temporal_strength=t_str, spatial_strength=s_str)
+
+        # Precompute native fused LUTs & state if using native_cpp
+        native_black_lift = 0.0
+        if native_backend is not None and grade_node is not None:
+            grade_node._ensure_aux_luts()
+            native_black_lift = grade_node._compute_guardrails(
+                FrameContext(0, 0.0, "1/30", np.zeros((16, 16, 3), dtype=np.uint8), artifacts, all_tracks[0])
+            )
 
         # 3. Streaming decode -> process -> exact-PTS encode (NO PNGs, NO lossy MP4 intermediate!)
         t_p0 = time.perf_counter()
         frames_written = 0
+        shot_cuts = 0
         fallback_from: Optional[str] = None
         src_pts_list: List[int] = []
         out_w, out_h = artifacts.width, artifacts.height
@@ -343,10 +366,19 @@ def run_canonical_pipeline(
 
                 # Try preferred encoder, fall back to libx264 cleanly if NVENC fails to open
                 def _run_stream(use_enc: str) -> int:
-                    nonlocal frames_written, src_pts_list
+                    nonlocal frames_written, src_pts_list, shot_cuts
                     frames_written = 0
+                    shot_cuts = 0
                     src_pts_list = []
                     last_pts = -1
+                    ema_p50: Optional[float] = None
+                    ema_bbox: Optional[np.ndarray] = None
+                    ema_mask_small: Optional[np.ndarray] = None
+                    cached_lut: Optional[np.ndarray] = None
+                    cached_lut_key: Optional[tuple] = None
+                    clahe_obj = cv2.createCLAHE(clipLimit=1.25, tileGridSize=(8, 8))
+                    if native_backend is not None:
+                        native_backend.reset()
                     with av.open(str(vid_only_tmp), mode="w") as out_c:
                         out_vs = _open_output_video_stream(out_c, use_enc, out_w, out_h, in_tb, avg_rate, cq)
                         in_c.seek(0)
@@ -356,9 +388,6 @@ def run_canonical_pipeline(
                             if bgr.shape[0] != out_h or bgr.shape[1] != out_w:
                                 if not (opts.subject_lock and opts.target_aspect):
                                     bgr = bgr[:out_h, :out_w]
-
-                            if denoiser is not None:
-                                bgr = denoiser.process(bgr)
 
                             tr = all_tracks[idx] if idx < len(all_tracks) else all_tracks[-1]
                             orig_pts = frame.pts
@@ -376,8 +405,103 @@ def run_canonical_pipeline(
                                 artifacts=artifacts,
                                 track=tr,
                             )
-                            for node in nodes:
-                                ctx = node.process(ctx, pool)
+
+                            if native_backend is not None and grade_node is not None:
+                                # Run optional pre-nodes (restoration deblur / subject_lock)
+                                for node in nodes:
+                                    if node.name in ("restoration", "subject_lock"):
+                                        ctx = node.process(ctx, pool)
+
+                                cur = ctx.frame_bgr
+                                fh, fw = cur.shape[:2]
+                                ax, ay, aw, ah = artifacts.active_rect
+                                roi = cur[ay:ay + ah, ax:ax + aw] if (aw > 8 and ah > 8 and ay + ah <= fh and ax + aw <= fw) else cur
+                                sub = roi[::4, ::4] if (roi.shape[0] > 64 and roi.shape[1] > 64) else roi
+                                p50_cur = float(np.median(cv2.cvtColor(sub, cv2.COLOR_BGR2GRAY)))
+                                ema_p50 = p50_cur if ema_p50 is None else (0.92 * ema_p50 + 0.08 * p50_cur)
+                                m_lo, m_hi = cfg.median_luma_range
+                                ev_f = 0.0
+                                if ema_p50 < m_lo:
+                                    ev_f = max(-0.18, min(0.18, float(np.log2(m_lo / max(ema_p50, 1.0))) * 0.45))
+                                elif ema_p50 > m_hi:
+                                    ev_f = max(-0.18, min(0.18, float(np.log2(m_hi / max(ema_p50, 1.0))) * 0.45))
+                                lut_key = (int(round(native_black_lift * 10)), int(round(ev_f * 200)))
+                                if lut_key != cached_lut_key or cached_lut is None:
+                                    wb_s = cfg.wb_strength if artifacts.color_cast_strength > 0.02 else 0.0
+                                    cached_lut = build_combined_bgr_lut_u8(
+                                        black_lift=native_black_lift,
+                                        ev_shift=ev_f,
+                                        s_curve_strength=cfg.s_curve_strength,
+                                        highlight_p99_max=cfg.highlight_p99_max,
+                                        wb_gains_bgr=artifacts.wb_gains_bgr,
+                                        wb_strength=wb_s,
+                                        warmth_midtones=cfg.warmth_midtones,
+                                    )
+                                    cached_lut_key = lut_key
+
+                                # Quarter-res EMA face mask (reused by FaceAwareLightingNode!)
+                                sh_m, sw_m = max(16, fh // 4), max(16, fw // 4)
+                                if tr.face_bbox is not None:
+                                    rb = np.array(tr.face_bbox, dtype=np.float32)
+                                    ema_bbox = rb if ema_bbox is None else (ema_bbox * (1.0 - cfg.face_mask_smoothing) + rb * cfg.face_mask_smoothing)
+                                if ema_bbox is not None and (cfg.enable_face_lift or opts.lighting_preset != "none"):
+                                    cm = np.zeros((sh_m, sw_m), dtype=np.uint8)
+                                    fx, fy, bw, bh = ema_bbox
+                                    cx_m, cy_m = int(round((fx + bw * 0.5) * sw_m / fw)), int(round((fy + bh * 0.5) * sh_m / fh))
+                                    rx_m, ry_m = max(1, int(round(bw * 0.54 * sw_m / fw))), max(1, int(round(bh * 0.58 * sh_m / fh)))
+                                    cv2.ellipse(cm, (cx_m, cy_m), (rx_m, ry_m), 0, 0, 360, 255, -1)
+                                    cm = cv2.GaussianBlur(cm, (11, 11), 0)
+                                    ema_mask_small = cm if ema_mask_small is None else cv2.addWeighted(ema_mask_small, 1.0 - cfg.face_mask_smoothing, cm, cfg.face_mask_smoothing, 0)
+                                    ctx.state["face_mask_small_u8"] = ema_mask_small
+
+                                # Adaptive Sobel threshold + coring (scaled to measured noise & blocking!)
+                                adaptive_gate = int(max(
+                                    cfg.sharpen_edge_gate * 1.4,
+                                    artifacts.noise_sigma * 36.0 + max(0.0, artifacts.blocking_ratio - 1.0) * 48.0,
+                                ))
+                                core_val = int(max(2, round(cfg.sharpen_coring + artifacts.noise_sigma * 2.5)))
+
+                                fused_out, is_cut = native_backend.process_frame(
+                                    cur,
+                                    bgr_lut_u8=cached_lut,
+                                    face_lut_u8=grade_node._cached_face_lut if (cfg.enable_face_lift and ema_mask_small is not None) else None,
+                                    face_mask_small_u8=ema_mask_small if cfg.enable_face_lift else None,
+                                    temporal_strength=t_str,
+                                    motion_thresh=16.0,
+                                    saturation=cfg.saturation,
+                                    skin_protect=cfg.skin_protect,
+                                    enable_skin_protect=cfg.enable_skin_protect,
+                                    skin_chroma=None,
+                                    enable_sharpen=cfg.enable_sharpen,
+                                    sharpen_amount=cfg.sharpen_amount,
+                                    sharpen_edge_gate=adaptive_gate,
+                                    sharpen_coring=core_val,
+                                    sharpen_max_delta=int(cfg.sharpen_max_delta),
+                                )
+                                if is_cut and idx > 0:
+                                    shot_cuts += 1
+                                ctx.frame_bgr = fused_out
+
+                                # Optional noise-adaptive CLAHE only on hazy/flat low-noise clips
+                                if cfg.enable_local_contrast and cfg.local_contrast_strength > 1e-4:
+                                    noise_damp = max(0.0, 1.0 - max(0.0, artifacts.noise_sigma - 0.30) * 1.4)
+                                    if noise_damp > 0.15 and (artifacts.haze_score > 0.20 or artifacts.contrast_std < 46.0):
+                                        blend = min(0.20, cfg.local_contrast_strength * noise_damp * max(artifacts.haze_score, (46.0 - artifacts.contrast_std) / 46.0))
+                                        if blend > 0.03:
+                                            lab = cv2.cvtColor(ctx.frame_bgr, cv2.COLOR_BGR2LAB)
+                                            l_eq = clahe_obj.apply(cv2.GaussianBlur(lab[:, :, 0], (3, 3), 0.7))
+                                            lab[:, :, 0] = cv2.addWeighted(lab[:, :, 0], 1.0 - blend, l_eq, blend, 0)
+                                            ctx.frame_bgr = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+
+                                # Post-nodes (creator_match / face_lighting)
+                                for node in nodes:
+                                    if node.name not in ("restoration", "subject_lock"):
+                                        ctx = node.process(ctx, pool)
+                            else:
+                                if denoiser is not None:
+                                    ctx.frame_bgr = denoiser.process(ctx.frame_bgr)
+                                for node in nodes:
+                                    ctx = node.process(ctx, pool)
 
                             out_frame_arr = ctx.frame_bgr
                             if out_frame_arr.shape[1] != out_vs.codec_context.width or out_frame_arr.shape[0] != out_vs.codec_context.height:
@@ -439,6 +563,8 @@ def run_canonical_pipeline(
         report: Dict[str, Any] = {
             "job_id": jid,
             "status": status_str,
+            "backend_used": chosen_backend,
+            "shot_cuts_detected": shot_cuts,
             "source": str(src.resolve()),
             "output": str(out.resolve()),
             "encoder_used": enc_name,

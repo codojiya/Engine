@@ -408,6 +408,7 @@ def build_parser() -> argparse.ArgumentParser:
     pproc.add_argument("-o", "--out", default=None)
     pproc.add_argument("--preset", default=r"E:\CreatorEngine\data\presets\clean_grade.json")
     pproc.add_argument("--profile", default="creator", choices=["fast", "creator", "studio"])
+    pproc.add_argument("--backend", default="auto", choices=["auto", "native_cpp", "cpu_python"])
     pproc.add_argument("--match-ref", default=None, help="Reference image for Creator Match grading")
     pproc.add_argument("--match-intensity", type=float, default=0.70)
     pproc.add_argument("--enable-basic", action="store_true", help="Alias keeping Clean Grade + restoration + audio enabled")
@@ -454,6 +455,7 @@ def main(argv: list[str] | None = None) -> int:
         opts = PipelineOptions(
             preset_path=args.preset,
             runtime_profile=args.profile,
+            backend=args.backend,
             enable_clean_grade=not args.disable_clean_grade,
             enable_restoration=not args.disable_restoration,
             enable_deblur=args.enable_deblur,

@@ -1,0 +1,154 @@
+{
+  "runs": [
+    {
+      "video": "synth_h264_1080p_30fps.mp4",
+      "resolution": "1920x1080",
+      "profile": "fast",
+      "frames": 25,
+      "estimated_pixel_fps": 8.45,
+      "ops_ms": {
+        "temporal_denoise": {
+          "median_ms": 10.243,
+          "p95_ms": 12.435,
+          "mean_ms": 10.266
+        },
+        "combined_cv2_lut": {
+          "median_ms": 4.911,
+          "p95_ms": 6.648,
+          "mean_ms": 5.027
+        },
+        "clahe_lab": {
+          "median_ms": 0.002,
+          "p95_ms": 0.003,
+          "mean_ms": 0.002
+        },
+        "face_lift_int16": {
+          "median_ms": 0.001,
+          "p95_ms": 0.001,
+          "mean_ms": 0.001
+        },
+        "hsv_sat_lut": {
+          "median_ms": 8.606,
+          "p95_ms": 10.6,
+          "mean_ms": 8.917
+        },
+        "skin_mask_blend": {
+          "median_ms": 94.382,
+          "p95_ms": 204.162,
+          "mean_ms": 102.115
+        },
+        "cored_sobel_sharpen": {
+          "median_ms": 0.002,
+          "p95_ms": 0.004,
+          "mean_ms": 0.002
+        },
+        "total_pixel_loop": {
+          "median_ms": 118.303,
+          "p95_ms": 229.517,
+          "mean_ms": 126.33
+        }
+      },
+      "process_rss_mb": 336.0
+    },
+    {
+      "video": "synth_h264_1080p_30fps.mp4",
+      "resolution": "1920x1080",
+      "profile": "creator",
+      "frames": 25,
+      "estimated_pixel_fps": 1.89,
+      "ops_ms": {
+        "temporal_denoise": {
+          "median_ms": 9.65,
+          "p95_ms": 14.764,
+          "mean_ms": 11.105
+        },
+        "combined_cv2_lut": {
+          "median_ms": 4.549,
+          "p95_ms": 7.751,
+          "mean_ms": 5.979
+        },
+        "clahe_lab": {
+          "median_ms": 31.418,
+          "p95_ms": 81.445,
+          "mean_ms": 37.594
+        },
+        "face_lift_int16": {
+          "median_ms": 159.384,
+          "p95_ms": 188.137,
+          "mean_ms": 159.293
+        },
+        "hsv_sat_lut": {
+          "median_ms": 8.871,
+          "p95_ms": 13.128,
+          "mean_ms": 8.989
+        },
+        "skin_mask_blend": {
+          "median_ms": 78.399,
+          "p95_ms": 98.82,
+          "mean_ms": 80.741
+        },
+        "cored_sobel_sharpen": {
+          "median_ms": 236.342,
+          "p95_ms": 266.841,
+          "mean_ms": 240.521
+        },
+        "total_pixel_loop": {
+          "median_ms": 528.022,
+          "p95_ms": 725.868,
+          "mean_ms": 544.222
+        }
+      },
+      "process_rss_mb": 423.5
+    },
+    {
+      "video": "WhatsApp Video 2026-12-26 at 10.01.32 PM.mp4",
+      "resolution": "848x480",
+      "profile": "creator",
+      "frames": 30,
+      "estimated_pixel_fps": 7.52,
+      "ops_ms": {
+        "temporal_denoise": {
+          "median_ms": 32.691,
+          "p95_ms": 37.222,
+          "mean_ms": 32.57
+        },
+        "combined_cv2_lut": {
+          "median_ms": 1.115,
+          "p95_ms": 1.517,
+          "mean_ms": 1.168
+        },
+        "clahe_lab": {
+          "median_ms": 6.025,
+          "p95_ms": 9.416,
+          "mean_ms": 6.805
+        },
+        "face_lift_int16": {
+          "median_ms": 29.616,
+          "p95_ms": 32.941,
+          "mean_ms": 30.092
+        },
+        "hsv_sat_lut": {
+          "median_ms": 1.62,
+          "p95_ms": 2.464,
+          "mean_ms": 1.787
+        },
+        "skin_mask_blend": {
+          "median_ms": 16.905,
+          "p95_ms": 19.729,
+          "mean_ms": 17.404
+        },
+        "cored_sobel_sharpen": {
+          "median_ms": 45.637,
+          "p95_ms": 52.949,
+          "mean_ms": 46.915
+        },
+        "total_pixel_loop": {
+          "median_ms": 133.019,
+          "p95_ms": 152.799,
+          "mean_ms": 136.741
+        }
+      },
+      "process_rss_mb": 165.8
+    }
+  ]
+}
