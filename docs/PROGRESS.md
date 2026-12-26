@@ -10,7 +10,15 @@ Updated honestly after processing real phone footage in `E:\CreatorEngine\input\
 - **Rust**: Reuses existing toolchain (`C:\Users\Birendra Archana\.rustup`), `CARGO_HOME` and `CARGO_TARGET_DIR` on `E:`
 - **Models downloaded**: `face_detection_yunet.onnx` (MIT, 232,589 bytes, OpenCV Zoo); `realesrgan-ncnn-vulkan` v0.2.5.0 (MIT/BSD-3-Clause, separate test only)
 - **Phase 2 audit & benchmark**: `docs/PHASE2_AUDIT.md`, `benchmarks/phase2_results.json`
+- **Phase 3 audit & benchmark**: `docs/PHASE3_AUDIT.md`, `benchmarks/phase3_profile.json`, `benchmarks/phase3_results.json`
 - **Project size**: `1,206.82 MB` (`1.18 GB` / `15 GB` limit; `work/` cleaned down to `39.16 MB`)
+
+## Phase 3 Status
+- Profiling & OpenCL-vs-CPU decision: **PASS** (CPU SIMD 2.15–5.4× faster than OpenCL UMat due to transfer overhead)
+- Noise regression fix (ablation-backed): **PASS** (`vid.mp4` noise `0.359→0.317`, `1080p` `0.587→0.481`, `WhatsApp` P2 `0.933→0.650`)
+- Runtime profiles (`fast`, `creator`, `studio`): **PASS** (`1080p` `fast` `6.92 fps` / `7.36×`, `creator` `2.56 fps` / `2.72×`; `480p` `fast` `17.6 fps` / `4.43×`, `creator` `7.02 fps`)
+- Creator Match Engine + `.cube` LUT: **PASS** (`engine/effects/creator_match.py`, verified end-to-end on `vid.mp4`)
+- Honest remaining gap: `creator` `1080p` (`2.56 fps`) is still below `10–15 fps` target — needs native C++/CUDA or FFmpeg filter/LUT graph.
 
 ## Phase 2 Status
 - Canonical PyAV streaming pipeline (`engine/pipeline/{nodes,analysis_pass,runner}.py`): **PASS** (`max_pts_error_s=0.0`, exact frame counts `220→220` / `329→329` / `120→120`, `48 kHz` preserved, `17×` less intermediate disk, auto-cleanup)

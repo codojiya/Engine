@@ -1,0 +1,220 @@
+{
+  "phase": 3,
+  "runs": [
+    {
+      "tag": "vid_480x864_fast",
+      "profile": "fast",
+      "status": "completed",
+      "frames_in": 220,
+      "frames_out": 220,
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr_out": 48000,
+      "timings_s": {
+        "analysis": 1.269,
+        "stream_process_encode": 12.4987,
+        "audio_mux": 0.9115,
+        "total": 15.0779
+      },
+      "processing_fps": 17.6,
+      "process_rss_mb_after": 95.3,
+      "peak_vram_mb": 504.0,
+      "inter_disk_mb": 2.43,
+      "encoder": "h264_nvenc",
+      "quality_temporal": {
+        "noise_sigma_src": 0.3592,
+        "noise_sigma_out": 0.2858,
+        "flat_laplacian_std_src": 4.6299,
+        "flat_laplacian_std_out": 4.0185,
+        "sharpness_src": 44.91,
+        "sharpness_out": 36.79,
+        "mc_residual_src": 3.1195,
+        "mc_residual_out": 2.9118
+      },
+      "issues": []
+    },
+    {
+      "tag": "vid_480x864_creator",
+      "profile": "creator",
+      "status": "completed",
+      "frames_in": 220,
+      "frames_out": 220,
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr_out": 48000,
+      "timings_s": {
+        "analysis": 2.3036,
+        "stream_process_encode": 31.3351,
+        "audio_mux": 0.9492,
+        "total": 34.9703
+      },
+      "processing_fps": 7.02,
+      "process_rss_mb_after": 136.4,
+      "peak_vram_mb": 624.0,
+      "inter_disk_mb": 2.59,
+      "encoder": "h264_nvenc",
+      "quality_temporal": {
+        "noise_sigma_src": 0.3592,
+        "noise_sigma_out": 0.3167,
+        "flat_laplacian_std_src": 4.6299,
+        "flat_laplacian_std_out": 4.545,
+        "sharpness_src": 44.91,
+        "sharpness_out": 47.99,
+        "mc_residual_src": 3.1195,
+        "mc_residual_out": 3.1003
+      },
+      "issues": [],
+      "comparisons": {
+        "sbs_video": "E:\\CreatorEngine\\output\\compare_phase3\\vid_480x864_creator_original_vs_p3.mp4",
+        "fullres_sheet": "E:\\CreatorEngine\\output\\compare_phase3\\vid_480x864_creator_fullres_sheet.png"
+      }
+    },
+    {
+      "tag": "whatsapp_848x480_creator",
+      "profile": "creator",
+      "status": "completed",
+      "frames_in": 329,
+      "frames_out": 329,
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr_out": 48000,
+      "timings_s": {
+        "analysis": 2.5949,
+        "stream_process_encode": 46.8085,
+        "audio_mux": 0.7999,
+        "total": 50.6086
+      },
+      "processing_fps": 7.03,
+      "process_rss_mb_after": 142.5,
+      "peak_vram_mb": 617.0,
+      "inter_disk_mb": 6.1,
+      "encoder": "h264_nvenc",
+      "quality_temporal": {
+        "noise_sigma_src": 0.603,
+        "noise_sigma_out": 0.6498,
+        "flat_laplacian_std_src": 4.5744,
+        "flat_laplacian_std_out": 4.899,
+        "sharpness_src": 50.24,
+        "sharpness_out": 65.52,
+        "mc_residual_src": 10.8068,
+        "mc_residual_out": 11.7639
+      },
+      "issues": [],
+      "comparisons": {
+        "sbs_video": "E:\\CreatorEngine\\output\\compare_phase3\\whatsapp_848x480_creator_original_vs_p3.mp4",
+        "fullres_sheet": "E:\\CreatorEngine\\output\\compare_phase3\\whatsapp_848x480_creator_fullres_sheet.png"
+      }
+    },
+    {
+      "tag": "synth_1080p_fast",
+      "profile": "fast",
+      "status": "completed",
+      "frames_in": 120,
+      "frames_out": 120,
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr_out": 48000,
+      "timings_s": {
+        "analysis": 3.5373,
+        "stream_process_encode": 17.3456,
+        "audio_mux": 0.7385,
+        "total": 22.0416
+      },
+      "processing_fps": 6.92,
+      "process_rss_mb_after": 224.1,
+      "peak_vram_mb": 756.0,
+      "inter_disk_mb": 7.11,
+      "encoder": "h264_nvenc",
+      "quality_temporal": {
+        "noise_sigma_src": 0.5873,
+        "noise_sigma_out": 0.4079,
+        "flat_laplacian_std_src": 5.9414,
+        "flat_laplacian_std_out": 3.5307,
+        "sharpness_src": 339.38,
+        "sharpness_out": 174.2,
+        "mc_residual_src": 2.4334,
+        "mc_residual_out": 1.2635
+      },
+      "issues": []
+    },
+    {
+      "tag": "synth_1080p_creator",
+      "profile": "creator",
+      "status": "completed",
+      "frames_in": 120,
+      "frames_out": 120,
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr_out": 48000,
+      "timings_s": {
+        "analysis": 4.7391,
+        "stream_process_encode": 46.8885,
+        "audio_mux": 0.6937,
+        "total": 52.7639
+      },
+      "processing_fps": 2.56,
+      "process_rss_mb_after": 210.8,
+      "peak_vram_mb": 807.0,
+      "inter_disk_mb": 7.41,
+      "encoder": "h264_nvenc",
+      "quality_temporal": {
+        "noise_sigma_src": 0.5873,
+        "noise_sigma_out": 0.4809,
+        "flat_laplacian_std_src": 5.9414,
+        "flat_laplacian_std_out": 3.9982,
+        "sharpness_src": 339.38,
+        "sharpness_out": 229.45,
+        "mc_residual_src": 2.4334,
+        "mc_residual_out": 1.3303
+      },
+      "issues": []
+    },
+    {
+      "tag": "synth_1080p_studio",
+      "profile": "studio",
+      "status": "completed",
+      "frames_in": 120,
+      "frames_out": 120,
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr_out": 48000,
+      "timings_s": {
+        "analysis": 5.9539,
+        "stream_process_encode": 46.7198,
+        "audio_mux": 0.6821,
+        "total": 53.7655
+      },
+      "processing_fps": 2.57,
+      "process_rss_mb_after": 236.5,
+      "peak_vram_mb": 728.0,
+      "inter_disk_mb": 7.42,
+      "encoder": "h264_nvenc",
+      "quality_temporal": {
+        "noise_sigma_src": 0.5873,
+        "noise_sigma_out": 0.4797,
+        "flat_laplacian_std_src": 5.9414,
+        "flat_laplacian_std_out": 3.9789,
+        "sharpness_src": 339.38,
+        "sharpness_out": 226.91,
+        "mc_residual_src": 2.4334,
+        "mc_residual_out": 1.3297
+      },
+      "issues": []
+    }
+  ],
+  "creator_match_test": {
+    "status": "completed",
+    "frames_in": 220,
+    "frames_out": 220,
+    "frame_count_exact": true,
+    "processing_fps": 6.45,
+    "timings_s": {
+      "analysis": 2.3005,
+      "stream_process_encode": 34.088,
+      "audio_mux": 0.9416,
+      "total": 37.7441
+    },
+    "lut_exported": "E:\\CreatorEngine\\data\\profiles\\natural_warm_ref.cube",
+    "output": "E:\\CreatorEngine\\output\\compare_phase3\\vid_p3_creator_match.mp4"
+  }
+}

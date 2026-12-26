@@ -1,0 +1,346 @@
+{
+  "profiles": [
+    {
+      "video": "vid.mp4",
+      "resolution": "480x864",
+      "frames_profiled": 45,
+      "process_rss_mb_start": 45.0,
+      "process_rss_mb_end": 489.0,
+      "vram_mb_start": 389.0,
+      "vram_mb_end": 658.0,
+      "ops_ms": {
+        "decode_bgr": {
+          "median_ms": 1.16,
+          "p95_ms": 3.161,
+          "mean_ms": 1.511
+        },
+        "bilateral_d3": {
+          "median_ms": 4.818,
+          "p95_ms": 7.352,
+          "mean_ms": 5.34
+        },
+        "bilateral_d5": {
+          "median_ms": 17.102,
+          "p95_ms": 21.799,
+          "mean_ms": 17.614
+        },
+        "gaussian_spatial_denoise": {
+          "median_ms": 1.107,
+          "p95_ms": 1.965,
+          "mean_ms": 1.203
+        },
+        "temporal_denoise_f32": {
+          "median_ms": 50.991,
+          "p95_ms": 60.725,
+          "mean_ms": 51.262
+        },
+        "temporal_denoise_lut_fast": {
+          "median_ms": 38.537,
+          "p95_ms": 43.736,
+          "mean_ms": 37.698
+        },
+        "clahe_lab": {
+          "median_ms": 2.795,
+          "p95_ms": 3.495,
+          "mean_ms": 4.326
+        },
+        "hsv_ycrcb_lab_cvt": {
+          "median_ms": 3.427,
+          "p95_ms": 4.013,
+          "mean_ms": 3.464
+        },
+        "tone_lut_f32": {
+          "median_ms": 8.908,
+          "p95_ms": 11.557,
+          "mean_ms": 9.04
+        },
+        "tone_cv2_lut_u8": {
+          "median_ms": 1.13,
+          "p95_ms": 1.553,
+          "mean_ms": 1.166
+        },
+        "skin_mask": {
+          "median_ms": 32.661,
+          "p95_ms": 42.158,
+          "mean_ms": 33.794
+        },
+        "face_mask_quarter_res": {
+          "median_ms": 1.19,
+          "p95_ms": 2.027,
+          "mean_ms": 1.332
+        },
+        "face_lighting": {
+          "median_ms": 100.776,
+          "p95_ms": 125.803,
+          "mean_ms": 105.037
+        },
+        "sobel_sharpen_f32": {
+          "median_ms": 57.758,
+          "p95_ms": 93.8,
+          "mean_ms": 60.183
+        },
+        "sobel_sharpen_fast_u8": {
+          "median_ms": 14.969,
+          "p95_ms": 18.358,
+          "mean_ms": 15.556
+        },
+        "alloc_copy": {
+          "median_ms": 0.755,
+          "p95_ms": 0.834,
+          "mean_ms": 0.744
+        },
+        "yunet_detect": {
+          "median_ms": 28.117,
+          "p95_ms": 31.714,
+          "mean_ms": 28.812
+        },
+        "nvenc_encode": {
+          "median_ms": 3.638,
+          "p95_ms": 4.291,
+          "mean_ms": 11.441
+        }
+      },
+      "opencl": {
+        "available": true,
+        "upload": {
+          "median_ms": 2.952,
+          "p95_ms": 3.861,
+          "mean_ms": 3.034
+        },
+        "gaussian_blur": {
+          "median_ms": 5.868,
+          "p95_ms": 7.665,
+          "mean_ms": 6.119
+        },
+        "bilateral_d3": {
+          "median_ms": 4.541,
+          "p95_ms": 8.201,
+          "mean_ms": 26.855
+        },
+        "download": {
+          "median_ms": 1.109,
+          "p95_ms": 1.566,
+          "mean_ms": 1.182
+        }
+      }
+    },
+    {
+      "video": "synth_h264_1080p_30fps.mp4",
+      "resolution": "1920x1080",
+      "frames_profiled": 30,
+      "process_rss_mb_start": 296.1,
+      "process_rss_mb_end": 974.8,
+      "vram_mb_start": 542.0,
+      "vram_mb_end": 592.0,
+      "ops_ms": {
+        "decode_bgr": {
+          "median_ms": 4.676,
+          "p95_ms": 10.929,
+          "mean_ms": 5.638
+        },
+        "bilateral_d3": {
+          "median_ms": 7.744,
+          "p95_ms": 9.795,
+          "mean_ms": 7.994
+        },
+        "bilateral_d5": {
+          "median_ms": 20.962,
+          "p95_ms": 22.481,
+          "mean_ms": 21.066
+        },
+        "gaussian_spatial_denoise": {
+          "median_ms": 4.323,
+          "p95_ms": 4.772,
+          "mean_ms": 4.234
+        },
+        "temporal_denoise_f32": {
+          "median_ms": 178.111,
+          "p95_ms": 222.427,
+          "mean_ms": 185.238
+        },
+        "temporal_denoise_lut_fast": {
+          "median_ms": 154.607,
+          "p95_ms": 174.001,
+          "mean_ms": 155.792
+        },
+        "clahe_lab": {
+          "median_ms": 14.702,
+          "p95_ms": 15.617,
+          "mean_ms": 14.889
+        },
+        "hsv_ycrcb_lab_cvt": {
+          "median_ms": 13.916,
+          "p95_ms": 15.013,
+          "mean_ms": 13.949
+        },
+        "tone_lut_f32": {
+          "median_ms": 34.564,
+          "p95_ms": 37.691,
+          "mean_ms": 34.561
+        },
+        "tone_cv2_lut_u8": {
+          "median_ms": 2.558,
+          "p95_ms": 2.828,
+          "mean_ms": 2.581
+        },
+        "skin_mask": {
+          "median_ms": 35.626,
+          "p95_ms": 37.387,
+          "mean_ms": 35.785
+        },
+        "face_mask_quarter_res": {
+          "median_ms": 4.293,
+          "p95_ms": 4.643,
+          "mean_ms": 4.355
+        },
+        "face_lighting": {
+          "median_ms": 329.49,
+          "p95_ms": 418.257,
+          "mean_ms": 351.209
+        },
+        "sobel_sharpen_f32": {
+          "median_ms": 206.183,
+          "p95_ms": 223.152,
+          "mean_ms": 207.426
+        },
+        "sobel_sharpen_fast_u8": {
+          "median_ms": 49.966,
+          "p95_ms": 54.767,
+          "mean_ms": 50.461
+        },
+        "alloc_copy": {
+          "median_ms": 2.613,
+          "p95_ms": 3.035,
+          "mean_ms": 2.658
+        },
+        "yunet_detect": {
+          "median_ms": 134.656,
+          "p95_ms": 139.645,
+          "mean_ms": 134.87
+        },
+        "nvenc_encode": {
+          "median_ms": 12.421,
+          "p95_ms": 20.669,
+          "mean_ms": 22.91
+        }
+      },
+      "opencl": {
+        "available": true,
+        "upload": {
+          "median_ms": 2.951,
+          "p95_ms": 6.248,
+          "mean_ms": 3.373
+        },
+        "gaussian_blur": {
+          "median_ms": 17.496,
+          "p95_ms": 35.174,
+          "mean_ms": 19.433
+        },
+        "bilateral_d3": {
+          "median_ms": 10.767,
+          "p95_ms": 26.567,
+          "mean_ms": 12.354
+        },
+        "download": {
+          "median_ms": 2.939,
+          "p95_ms": 6.458,
+          "mean_ms": 3.368
+        }
+      }
+    }
+  ],
+  "ablations": [
+    {
+      "video": "vid.mp4",
+      "flat_pixels": 231925,
+      "ablation": {
+        "original": {
+          "noise_sigma": 0.3541,
+          "flat_laplacian_std": 4.9231,
+          "temporal_abs_diff": 3.2794
+        },
+        "p2_full": {
+          "noise_sigma": 0.4734,
+          "flat_laplacian_std": 6.1448,
+          "temporal_abs_diff": 3.382
+        },
+        "no_clahe": {
+          "noise_sigma": 0.4241,
+          "flat_laplacian_std": 5.9932,
+          "temporal_abs_diff": 3.2292
+        },
+        "no_sharpen": {
+          "noise_sigma": 0.3989,
+          "flat_laplacian_std": 5.1441,
+          "temporal_abs_diff": 3.3152
+        },
+        "no_exposure_tone": {
+          "noise_sigma": 0.4542,
+          "flat_laplacian_std": 5.806,
+          "temporal_abs_diff": 3.2213
+        },
+        "no_face_lift": {
+          "noise_sigma": 0.4586,
+          "flat_laplacian_std": 6.0804,
+          "temporal_abs_diff": 3.2867
+        },
+        "no_spatial_denoise": {
+          "noise_sigma": 0.4738,
+          "flat_laplacian_std": 6.1448,
+          "temporal_abs_diff": 3.3823
+        },
+        "no_temporal_denoise": {
+          "noise_sigma": 0.47,
+          "flat_laplacian_std": 6.1431,
+          "temporal_abs_diff": 3.4922
+        }
+      }
+    },
+    {
+      "video": "WhatsApp Video 2026-12-26 at 10.01.32 PM.mp4",
+      "flat_pixels": 185167,
+      "ablation": {
+        "original": {
+          "noise_sigma": 0.5839,
+          "flat_laplacian_std": 6.2289,
+          "temporal_abs_diff": 12.5097
+        },
+        "p2_full": {
+          "noise_sigma": 0.9332,
+          "flat_laplacian_std": 8.2877,
+          "temporal_abs_diff": 13.3209
+        },
+        "no_clahe": {
+          "noise_sigma": 0.8327,
+          "flat_laplacian_std": 7.7857,
+          "temporal_abs_diff": 12.7368
+        },
+        "no_sharpen": {
+          "noise_sigma": 0.7714,
+          "flat_laplacian_std": 7.0742,
+          "temporal_abs_diff": 13.1022
+        },
+        "no_exposure_tone": {
+          "noise_sigma": 0.8673,
+          "flat_laplacian_std": 7.7244,
+          "temporal_abs_diff": 12.5439
+        },
+        "no_face_lift": {
+          "noise_sigma": 0.9134,
+          "flat_laplacian_std": 8.2209,
+          "temporal_abs_diff": 13.1468
+        },
+        "no_spatial_denoise": {
+          "noise_sigma": 0.9382,
+          "flat_laplacian_std": 8.3222,
+          "temporal_abs_diff": 13.325
+        },
+        "no_temporal_denoise": {
+          "noise_sigma": 0.9057,
+          "flat_laplacian_std": 8.2442,
+          "temporal_abs_diff": 13.6514
+        }
+      }
+    }
+  ]
+}

@@ -188,8 +188,26 @@ def analyze_video_streaming(
                 metric_frames.append(bgr)
 
             if need_track:
-                dets: List[Detection] = detect_faces(bgr)
-                tracks = tracker.update(dets)
+                # Run YuNet on downscaled frame (max width 640) for ~4-6x faster 1080p detection!
+                fh, fw = bgr.shape[:2]
+                if fw > 640:
+                    sc = 640.0 / fw
+                    small = cv2.resize(bgr, (640, int(round(fh * sc))), interpolation=cv2.INTER_AREA)
+                    raw_dets = detect_faces(small)
+                    dets: List[Detection] = [
+                        Detection(
+                            int(round(d.x / sc)),
+                            int(round(d.y / sc)),
+                            int(round(d.w / sc)),
+                            int(round(d.h / sc)),
+                            label=d.label,
+                            score=d.score,
+                        )
+                        for d in raw_dets
+                    ]
+                else:
+                    dets = detect_faces(bgr)
+                tracker.update(dets)
                 primary = tracker.get_primary_track()
                 score = max((d.score for d in dets), default=0.0) if dets else 0.0
                 keyframes.append(FrameTrackState(

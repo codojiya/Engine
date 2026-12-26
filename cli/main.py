@@ -403,10 +403,13 @@ def build_parser() -> argparse.ArgumentParser:
     pr.add_argument("-o", "--out", default=None)
     pr.add_argument("--encoder", default="h264_nvenc")
 
-    pproc = sub.add_parser("process", help="Canonical Phase 2 streaming pipeline (VFR-safe, zero-PNG)")
+    pproc = sub.add_parser("process", help="Canonical Phase 3 streaming pipeline (VFR-safe, zero-PNG)")
     pproc.add_argument("file")
     pproc.add_argument("-o", "--out", default=None)
     pproc.add_argument("--preset", default=r"E:\CreatorEngine\data\presets\clean_grade.json")
+    pproc.add_argument("--profile", default="creator", choices=["fast", "creator", "studio"])
+    pproc.add_argument("--match-ref", default=None, help="Reference image for Creator Match grading")
+    pproc.add_argument("--match-intensity", type=float, default=0.70)
     pproc.add_argument("--enable-basic", action="store_true", help="Alias keeping Clean Grade + restoration + audio enabled")
     pproc.add_argument("--disable-clean-grade", action="store_true")
     pproc.add_argument("--disable-restoration", action="store_true")
@@ -416,7 +419,7 @@ def build_parser() -> argparse.ArgumentParser:
     pproc.add_argument("--lighting-strength", type=float, default=0.30)
     pproc.add_argument("--subject-lock", action="store_true", help="Enable smooth subject follow + stabilization")
     pproc.add_argument("--reframe", default="source", choices=["source", "9:16", "16:9"])
-    pproc.add_argument("--sample-stride", type=int, default=4)
+    pproc.add_argument("--sample-stride", type=int, default=None)
     pproc.add_argument("--encoder", default="h264_nvenc")
     pproc.add_argument("--cq", type=int, default=None)
     pproc.add_argument("--keep-temp", action="store_true")
@@ -450,6 +453,7 @@ def main(argv: list[str] | None = None) -> int:
         out = args.out or str(DEFAULT_OUTPUT_DIR / f"{fp.stem}_p2.mp4")
         opts = PipelineOptions(
             preset_path=args.preset,
+            runtime_profile=args.profile,
             enable_clean_grade=not args.disable_clean_grade,
             enable_restoration=not args.disable_restoration,
             enable_deblur=args.enable_deblur,
@@ -457,6 +461,8 @@ def main(argv: list[str] | None = None) -> int:
             lighting_strength=args.lighting_strength,
             subject_lock=(args.subject_lock or target_aspect is not None),
             target_aspect=target_aspect,
+            match_ref_path=args.match_ref,
+            match_intensity=args.match_intensity,
             enable_audio_cleanup=not args.disable_audio_cleanup,
             encoder=args.encoder,
             nvenc_cq=args.cq,
