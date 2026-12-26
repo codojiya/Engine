@@ -1,0 +1,25 @@
+# Creator Engine — Run Progress
+
+Updated after each stage so the run can resume cleanly after an interruption.
+
+- **Repo root**: `E:\CreatorEngine`
+- **Python**: `3.13.5` (`E:\CreatorEngine\.venv`)
+- **Design file**: `docs/DESIGN.md` (copied from `docs/cloudflare.design.md`)
+- **Size limit**: `15 GB`
+- **FFmpeg**: GPL-3.0 build (`C:\ffmpeg\bin\ffmpeg.exe`) — local dev only
+- **Rust**: Reuses existing toolchain (`C:\Users\Birendra Archana\.rustup`), `CARGO_HOME` and `CARGO_TARGET_DIR` on `E:`
+
+## Stage Status
+| Stage | Name | Status | Report | Notes |
+|---|---|---|---|---|
+| 0 | Env check, layout, test clips, benchmark | PASS | `docs/reports/stage-0.md` | 38/38 QA passed, 265.59 MB |
+| 1 | Decode, encode, audio passthrough, jobs, logs, CLI | IN_PROGRESS | — | **Hard gate: stop if Stage 1 fails** |
+| 2 | Core video & audio enhancement | PENDING | — | |
+| 3 | Reference colour matching, LUTs, grading, profiles | PENDING | — | |
+| 4 | Tracking, stabilise, reframe, export presets | PENDING | — | |
+| 5 | Folder batch, queue, resume, auto QA engine | PENDING | — | |
+| 6 | Desktop app (Tauri 2 + React) | PENDING | — | |
+| 7 | Multi-person, compression, lens, echo reduction | PENDING | — | |
+| 8 | Subject separation, depth, bokeh, relighting | PENDING | — | |
+| 9 | Motion deblur, upscale, face detail (off by default) | PENDING | — | |
+| 10 | Installer, licence review, user docs | PENDING | — | |

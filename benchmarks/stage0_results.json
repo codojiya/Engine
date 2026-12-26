@@ -1,0 +1,66 @@
+{
+  "stage": 0,
+  "source": "SYNTHETIC 1080p 30fps 4s (120 frames)",
+  "cases": [
+    {
+      "name": "decode_h264_cpu_null",
+      "ok": true,
+      "returncode": 0,
+      "elapsed_s": 0.2163,
+      "approx_fps": 554.72,
+      "peak_vram_mb": 236,
+      "ram_delta_mb": -20.74,
+      "stderr_tail": ""
+    },
+    {
+      "name": "decode_h264_cuvid_null",
+      "ok": true,
+      "returncode": 0,
+      "elapsed_s": 0.5939,
+      "approx_fps": 202.05,
+      "peak_vram_mb": 369,
+      "ram_delta_mb": -13.79,
+      "stderr_tail": ""
+    },
+    {
+      "name": "transcode_h264_to_h264_nvenc",
+      "ok": true,
+      "returncode": 0,
+      "elapsed_s": 0.7771,
+      "approx_fps": 154.42,
+      "peak_vram_mb": 426,
+      "ram_delta_mb": -0.65,
+      "stderr_tail": ""
+    },
+    {
+      "name": "transcode_hevc_to_hevc_nvenc",
+      "ok": true,
+      "returncode": 0,
+      "elapsed_s": 0.754,
+      "approx_fps": 159.15,
+      "peak_vram_mb": 498,
+      "ram_delta_mb": 14.89,
+      "stderr_tail": ""
+    },
+    {
+      "name": "transcode_h264_to_libx264",
+      "ok": true,
+      "returncode": 0,
+      "elapsed_s": 1.2313,
+      "approx_fps": 97.46,
+      "peak_vram_mb": 236,
+      "ram_delta_mb": 4.43,
+      "stderr_tail": ""
+    },
+    {
+      "name": "probe_av1_nvenc_expected_unsupported",
+      "ok": false,
+      "returncode": 3752568763,
+      "elapsed_s": 0.2961,
+      "approx_fps": null,
+      "peak_vram_mb": 255,
+      "ram_delta_mb": -7.72,
+      "stderr_tail": "1a118f19cc0] [enc:av1_nvenc @ 000001a11ade6c80] Could not open encoder before EOF\n[vost#0:0/av1_nvenc @ 000001a118f19cc0] Task finished with error code: -22 (Invalid argument)\n[vost#0:0/av1_nvenc @ 000001a118f19cc0] Terminating thread with return code -22 (Invalid argument)\n[out#0/mp4 @ 000001a11adf3b00] Nothing was written into output file, because at least one of its streams received no packets."
+    }
+  ]
+}

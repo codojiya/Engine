@@ -1,0 +1,25 @@
+# Python / venv
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Caches, temp, work artifacts
+cache/
+tmp/
+work/
+data/
+output/
+input/
+models/
+
+# Desktop / Node / Rust
+desktop/node_modules/
+desktop/dist/
+desktop/src-tauri/target/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.log
