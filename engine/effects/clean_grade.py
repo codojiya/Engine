@@ -164,6 +164,36 @@ def subject_aware_skin_mask(
     return np.clip(mask_u8.astype(np.float32) * (1.0 / 255.0), 0.0, 1.0)
 
 
+def compute_clahe_blend(cfg: CleanGradeConfig, art: AnalysisArtifacts) -> float:
+    """Shared CLAHE activation formula used identically by CleanGradeNode and native_cpp."""
+    if not cfg.enable_local_contrast or cfg.local_contrast_strength <= 1e-4:
+        return 0.0
+    noise_damp = max(0.0, 1.0 - max(0.0, art.noise_sigma - 0.30) * 1.4)
+    if noise_damp <= 0.15 or (art.haze_score <= 0.20 and art.contrast_std >= 46.0):
+        return 0.0
+    blend = min(
+        0.22,
+        cfg.local_contrast_strength
+        * noise_damp
+        * max(art.haze_score, (46.0 - art.contrast_std) / 46.0),
+    )
+    return blend if blend > 0.03 else 0.0
+
+
+def compute_adaptive_sharpen_params(cfg: CleanGradeConfig, art: AnalysisArtifacts) -> Tuple[int, int]:
+    """Shared noise-adaptive Sobel edge gate and deadband coring values."""
+    adaptive_gate = int(
+        round(
+            max(
+                cfg.sharpen_edge_gate,
+                art.noise_sigma * 22.0 + max(0.0, art.blocking_ratio - 1.0) * 35.0,
+            )
+        )
+    )
+    core = int(max(1, round(cfg.sharpen_coring + art.noise_sigma * 2.0)))
+    return adaptive_gate, core
+
+
 class CleanGradeNode(PipelineNode):
     """High-performance Phase 3 Clean Grade node (SIMD/LUT + noise-regression fixes)."""
 
@@ -262,16 +292,13 @@ class CleanGradeNode(PipelineNode):
         u8 = cv2.LUT(frame, self._cached_bgr_lut)
 
         # 2. Noise-adaptive local contrast (CLAHE on smoothed L, damped aggressively on noisy clips!)
-        if self.cfg.enable_local_contrast and self.cfg.local_contrast_strength > 1e-4:
-            noise_damp = max(0.0, 1.0 - max(0.0, art.noise_sigma - 0.30) * 1.4)
-            if noise_damp > 0.15 and (art.haze_score > 0.20 or art.contrast_std < 46.0):
-                blend = min(0.22, self.cfg.local_contrast_strength * noise_damp * max(art.haze_score, (46.0 - art.contrast_std) / 46.0))
-                if blend > 0.03:
-                    lab = cv2.cvtColor(u8, cv2.COLOR_BGR2LAB)
-                    l_smooth = cv2.GaussianBlur(lab[:, :, 0], (3, 3), 0.7)
-                    l_eq = self._clahe.apply(l_smooth)
-                    lab[:, :, 0] = cv2.addWeighted(lab[:, :, 0], 1.0 - blend, l_eq, blend, 0)
-                    u8 = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+        blend = compute_clahe_blend(self.cfg, art)
+        if blend > 0.0:
+            lab = cv2.cvtColor(u8, cv2.COLOR_BGR2LAB)
+            l_smooth = cv2.GaussianBlur(lab[:, :, 0], (3, 3), 0.7)
+            l_eq = self._clahe.apply(l_smooth)
+            lab[:, :, 0] = cv2.addWeighted(lab[:, :, 0], 1.0 - blend, l_eq, blend, 0)
+            u8 = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
 
         # 3. Temporally stable 1/4-res face mask (shared with FaceAwareLightingNode!)
         sh, sw = max(16, h // 4), max(16, w // 4)
@@ -317,21 +344,17 @@ class CleanGradeNode(PipelineNode):
 
         # 5. Noise-adaptive, contrast-limited, cored selective sharpening (NEVER amplifies flat noise!)
         if self.cfg.enable_sharpen and self.cfg.sharpen_amount > 1e-4:
-            adaptive_gate = max(
-                self.cfg.sharpen_edge_gate,
-                art.noise_sigma * 22.0 + max(0.0, art.blocking_ratio - 1.0) * 35.0,
-            )
+            adaptive_gate, core = compute_adaptive_sharpen_params(self.cfg, art)
             gray = cv2.cvtColor(u8, cv2.COLOR_BGR2GRAY)
             gx = cv2.convertScaleAbs(cv2.Sobel(gray, cv2.CV_16S, 1, 0, ksize=3))
             gy = cv2.convertScaleAbs(cv2.Sobel(gray, cv2.CV_16S, 0, 1, ksize=3))
             mag = cv2.add(gx, gy)
-            _, edge_u8 = cv2.threshold(mag, int(adaptive_gate), 255, cv2.THRESH_BINARY)
+            _, edge_u8 = cv2.threshold(mag, adaptive_gate, 255, cv2.THRESH_BINARY)
             edge_u8 = cv2.GaussianBlur(edge_u8, (3, 3), 0)
 
             blur = cv2.GaussianBlur(u8, (0, 0), sigmaX=1.0)
             detail = u8.astype(np.int16) - blur.astype(np.int16)
             # Deadband coring: zero out tiny flat-region micro-fluctuations
-            core = int(max(1, round(self.cfg.sharpen_coring + art.noise_sigma * 2.0)))
             detail[np.abs(detail) <= core] = 0
             # Contrast-limited cap: prevents harsh halos
             cap_d = int(self.cfg.sharpen_max_delta)

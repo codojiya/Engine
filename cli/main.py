@@ -411,6 +411,9 @@ def build_parser() -> argparse.ArgumentParser:
     pproc.add_argument("--backend", default="auto", choices=["auto", "native_cpp", "cpu_python"])
     pproc.add_argument("--match-ref", default=None, help="Reference image for Creator Match grading")
     pproc.add_argument("--match-intensity", type=float, default=0.70)
+    pproc.add_argument("--neural", default="off", choices=["off", "auto", "dncnn", "scunet"], help="Optional non-generative ONNX restoration")
+    pproc.add_argument("--neural-scope", default="full_frame", choices=["full_frame", "face_roi"])
+    pproc.add_argument("--neural-strength", type=float, default=None)
     pproc.add_argument("--enable-basic", action="store_true", help="Alias keeping Clean Grade + restoration + audio enabled")
     pproc.add_argument("--disable-clean-grade", action="store_true")
     pproc.add_argument("--disable-restoration", action="store_true")
@@ -465,6 +468,9 @@ def main(argv: list[str] | None = None) -> int:
             target_aspect=target_aspect,
             match_ref_path=args.match_ref,
             match_intensity=args.match_intensity,
+            neural_mode=args.neural,
+            neural_scope=args.neural_scope,
+            neural_strength=args.neural_strength,
             enable_audio_cleanup=not args.disable_audio_cleanup,
             encoder=args.encoder,
             nvenc_cq=args.cq,

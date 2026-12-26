@@ -1,0 +1,151 @@
+{
+  "capabilities": {
+    "native_cpp_available": true,
+    "native_dll_path": "E:\\CreatorEngine\\engine\\native\\creator_kernels.dll",
+    "native_dll_external_deps": [
+      "KERNEL32.dll",
+      "msvcrt.dll"
+    ],
+    "native_simd_dispatch": "avx2_dispatch",
+    "native_cpu_features_mask": 3,
+    "native_error": null,
+    "cpu_python_available": true,
+    "opencl_available": true,
+    "opencl_policy": "disabled (CPU SIMD benchmarked 2.15-5.4x faster than OpenCL UMat)",
+    "recommended_backend": "native_cpp"
+  },
+  "clips": [
+    {
+      "clip": "vid.mp4",
+      "resolution": "480x864",
+      "frames": 35,
+      "t_str": 0.253,
+      "clahe_blend": 0.0881,
+      "sharpen_gate": 22,
+      "sharpen_core": 3,
+      "src": {
+        "noise_sigma": 0.3396,
+        "mc_residual": 3.0066
+      },
+      "cpu_python": {
+        "ms_per_frame": 147.94,
+        "noise_sigma": 0.3703,
+        "mc_residual": 2.8763
+      },
+      "native_modes": {
+        "box_3x3": {
+          "ms_per_frame": 17.47,
+          "speedup_vs_py": 8.47,
+          "mae_vs_py": 0.983,
+          "psnr_vs_py_db": 43.87,
+          "noise_sigma": 0.3516,
+          "mc_residual": 2.9224
+        },
+        "gauss_3x3": {
+          "ms_per_frame": 17.92,
+          "speedup_vs_py": 8.26,
+          "mae_vs_py": 0.98,
+          "psnr_vs_py_db": 43.88,
+          "noise_sigma": 0.3465,
+          "mc_residual": 2.8423
+        },
+        "gauss_5x5": {
+          "ms_per_frame": 30.63,
+          "speedup_vs_py": 4.83,
+          "mae_vs_py": 0.982,
+          "psnr_vs_py_db": 43.88,
+          "noise_sigma": 0.3529,
+          "mc_residual": 2.7671
+        }
+      }
+    },
+    {
+      "clip": "WhatsApp Video 2026-12-26 at 10.01.32 PM.mp4",
+      "resolution": "848x480",
+      "frames": 35,
+      "t_str": 0.22,
+      "clahe_blend": 0.0495,
+      "sharpen_gate": 22,
+      "sharpen_core": 3,
+      "src": {
+        "noise_sigma": 0.6156,
+        "mc_residual": 10.5986
+      },
+      "cpu_python": {
+        "ms_per_frame": 177.4,
+        "noise_sigma": 0.7985,
+        "mc_residual": 11.5566
+      },
+      "native_modes": {
+        "box_3x3": {
+          "ms_per_frame": 19.15,
+          "speedup_vs_py": 9.26,
+          "mae_vs_py": 1.612,
+          "psnr_vs_py_db": 41.67,
+          "noise_sigma": 0.7825,
+          "mc_residual": 11.4417
+        },
+        "gauss_3x3": {
+          "ms_per_frame": 19.75,
+          "speedup_vs_py": 8.98,
+          "mae_vs_py": 1.603,
+          "psnr_vs_py_db": 41.71,
+          "noise_sigma": 0.7677,
+          "mc_residual": 11.6925
+        },
+        "gauss_5x5": {
+          "ms_per_frame": 28.71,
+          "speedup_vs_py": 6.18,
+          "mae_vs_py": 1.611,
+          "psnr_vs_py_db": 41.67,
+          "noise_sigma": 0.7868,
+          "mc_residual": 11.8667
+        }
+      }
+    },
+    {
+      "clip": "synth_h264_1080p_30fps.mp4",
+      "resolution": "1920x1080",
+      "frames": 35,
+      "t_str": 0.42,
+      "clahe_blend": 0.0,
+      "sharpen_gate": 76,
+      "sharpen_core": 3,
+      "src": {
+        "noise_sigma": 0.6003,
+        "mc_residual": 2.4423
+      },
+      "cpu_python": {
+        "ms_per_frame": 353.23,
+        "noise_sigma": 0.5368,
+        "mc_residual": 1.5319
+      },
+      "native_modes": {
+        "box_3x3": {
+          "ms_per_frame": 44.76,
+          "speedup_vs_py": 7.89,
+          "mae_vs_py": 6.094,
+          "psnr_vs_py_db": 28.72,
+          "noise_sigma": 0.5188,
+          "mc_residual": 1.4499
+        },
+        "gauss_3x3": {
+          "ms_per_frame": 43.8,
+          "speedup_vs_py": 8.06,
+          "mae_vs_py": 6.092,
+          "psnr_vs_py_db": 28.73,
+          "noise_sigma": 0.5199,
+          "mc_residual": 1.439
+        },
+        "gauss_5x5": {
+          "ms_per_frame": 21.13,
+          "speedup_vs_py": 16.72,
+          "mae_vs_py": 6.094,
+          "psnr_vs_py_db": 28.72,
+          "noise_sigma": 0.5192,
+          "mc_residual": 1.4495
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,414 @@
+{
+  "phase": 5,
+  "capabilities": {
+    "native_cpp_available": true,
+    "native_dll_path": "E:\\CreatorEngine\\engine\\native\\creator_kernels.dll",
+    "native_dll_external_deps": [
+      "KERNEL32.dll",
+      "msvcrt.dll"
+    ],
+    "native_simd_dispatch": "avx2_dispatch",
+    "native_cpu_features_mask": 3,
+    "native_error": null,
+    "cpu_python_available": true,
+    "opencl_available": true,
+    "opencl_policy": "disabled (CPU SIMD benchmarked 2.15-5.4x faster than OpenCL UMat)",
+    "recommended_backend": "native_cpp"
+  },
+  "models": {
+    "onnxruntime_available": true,
+    "dncnn_available": true,
+    "dncnn_path": "E:\\CreatorEngine\\models\\dncnn\\dncnn-onnx-float\\dncnn_onnx\\dncnn.onnx",
+    "scunet_available": true,
+    "scunet_path": "E:\\CreatorEngine\\models\\scunet\\scunet_color_real_psnr.onnx"
+  },
+  "runs": [
+    {
+      "tag": "vid_native_creator",
+      "profile": "creator",
+      "backend_used": "native_cpp",
+      "neural": {
+        "requested_mode": "off",
+        "selected_model": "none",
+        "scope": "full_frame",
+        "confidence": 0.0,
+        "blend_strength": 0.0,
+        "estimated_vram_mb": 0.0,
+        "activated": false,
+        "reason": "Neural restoration disabled (default).",
+        "active_provider": "none",
+        "fallback_reason": null
+      },
+      "status": "completed",
+      "frames": "220->220",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 1.3731,
+        "stream_process_encode": 3.2024,
+        "audio_mux": 0.8806,
+        "total": 5.8679
+      },
+      "processing_fps": 68.7,
+      "process_rss_mb": 131.4,
+      "peak_vram_mb": 423.0,
+      "inter_disk_mb": 2.58,
+      "quality_temporal": {
+        "noise_sigma_src": 0.3592,
+        "noise_sigma_out": 0.3167,
+        "flat_lap_std_src": 4.6299,
+        "flat_lap_std_out": 4.6256,
+        "mc_residual_src": 3.1195,
+        "mc_residual_out": 3.0985
+      },
+      "issues": []
+    },
+    {
+      "tag": "wa_native_creator",
+      "profile": "creator",
+      "backend_used": "native_cpp",
+      "neural": {
+        "requested_mode": "off",
+        "selected_model": "none",
+        "scope": "full_frame",
+        "confidence": 0.0,
+        "blend_strength": 0.0,
+        "estimated_vram_mb": 0.0,
+        "activated": false,
+        "reason": "Neural restoration disabled (default).",
+        "active_provider": "none",
+        "fallback_reason": null
+      },
+      "status": "completed",
+      "frames": "329->329",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 3.392,
+        "stream_process_encode": 10.537,
+        "audio_mux": 0.838,
+        "total": 15.5692
+      },
+      "processing_fps": 31.22,
+      "process_rss_mb": 139.2,
+      "peak_vram_mb": 398.0,
+      "inter_disk_mb": 6.11,
+      "quality_temporal": {
+        "noise_sigma_src": 0.603,
+        "noise_sigma_out": 0.6504,
+        "flat_lap_std_src": 4.5744,
+        "flat_lap_std_out": 4.941,
+        "mc_residual_src": 10.8068,
+        "mc_residual_out": 11.7259
+      },
+      "issues": []
+    },
+    {
+      "tag": "ll360_native_creator",
+      "profile": "creator",
+      "backend_used": "native_cpp",
+      "neural": {
+        "requested_mode": "off",
+        "selected_model": "none",
+        "scope": "full_frame",
+        "confidence": 0.0,
+        "blend_strength": 0.0,
+        "estimated_vram_mb": 0.0,
+        "activated": false,
+        "reason": "Neural restoration disabled (default).",
+        "active_provider": "none",
+        "fallback_reason": null
+      },
+      "status": "completed",
+      "frames": "90->90",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 1.3766,
+        "stream_process_encode": 1.4355,
+        "audio_mux": 0.3407,
+        "total": 3.5661
+      },
+      "processing_fps": 62.7,
+      "process_rss_mb": 131.4,
+      "peak_vram_mb": 414.0,
+      "inter_disk_mb": 1.81,
+      "quality_temporal": {
+        "noise_sigma_src": 5.9895,
+        "noise_sigma_out": 2.5398,
+        "flat_lap_std_src": 21.8031,
+        "flat_lap_std_out": 12.1359,
+        "mc_residual_src": 8.514,
+        "mc_residual_out": 5.1527
+      },
+      "issues": []
+    },
+    {
+      "tag": "s1080_native_fast",
+      "profile": "fast",
+      "backend_used": "native_cpp",
+      "neural": {
+        "requested_mode": "off",
+        "selected_model": "none",
+        "scope": "full_frame",
+        "confidence": 0.0,
+        "blend_strength": 0.0,
+        "estimated_vram_mb": 0.0,
+        "activated": false,
+        "reason": "Neural restoration disabled (default).",
+        "active_provider": "none",
+        "fallback_reason": null
+      },
+      "status": "completed",
+      "frames": "120->120",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 3.6762,
+        "stream_process_encode": 6.0429,
+        "audio_mux": 0.6817,
+        "total": 10.8405
+      },
+      "processing_fps": 19.86,
+      "process_rss_mb": 219.6,
+      "peak_vram_mb": 448.0,
+      "inter_disk_mb": 6.93,
+      "quality_temporal": {
+        "noise_sigma_src": 0.5873,
+        "noise_sigma_out": 0.4074,
+        "flat_lap_std_src": 5.9414,
+        "flat_lap_std_out": 3.4196,
+        "mc_residual_src": 2.4334,
+        "mc_residual_out": 1.2059
+      },
+      "issues": []
+    },
+    {
+      "tag": "s1080_native_creator",
+      "profile": "creator",
+      "backend_used": "native_cpp",
+      "neural": {
+        "requested_mode": "off",
+        "selected_model": "none",
+        "scope": "full_frame",
+        "confidence": 0.0,
+        "blend_strength": 0.0,
+        "estimated_vram_mb": 0.0,
+        "activated": false,
+        "reason": "Neural restoration disabled (default).",
+        "active_provider": "none",
+        "fallback_reason": null
+      },
+      "status": "completed",
+      "frames": "120->120",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 4.6996,
+        "stream_process_encode": 6.0499,
+        "audio_mux": 0.4438,
+        "total": 11.5697
+      },
+      "processing_fps": 19.83,
+      "process_rss_mb": 221.9,
+      "peak_vram_mb": 526.0,
+      "inter_disk_mb": 7.14,
+      "quality_temporal": {
+        "noise_sigma_src": 0.5873,
+        "noise_sigma_out": 0.4618,
+        "flat_lap_std_src": 5.9414,
+        "flat_lap_std_out": 3.9569,
+        "mc_residual_src": 2.4334,
+        "mc_residual_out": 1.2601
+      },
+      "issues": []
+    },
+    {
+      "tag": "wa_dncnn_full",
+      "profile": "creator",
+      "backend_used": "native_cpp",
+      "neural": {
+        "requested_mode": "dncnn",
+        "selected_model": "dncnn",
+        "scope": "full_frame",
+        "confidence": 0.173,
+        "blend_strength": 0.55,
+        "estimated_vram_mb": 650.0,
+        "activated": true,
+        "reason": "Explicit DnCNN luma denoising requested (scope=full_frame).",
+        "active_provider": "DmlExecutionProvider",
+        "fallback_reason": null
+      },
+      "status": "completed",
+      "frames": "329->329",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 1.3217,
+        "stream_process_encode": 42.1492,
+        "audio_mux": 0.758,
+        "total": 45.4025
+      },
+      "processing_fps": 7.81,
+      "process_rss_mb": 358.4,
+      "peak_vram_mb": 664.0,
+      "inter_disk_mb": 5.16,
+      "quality_temporal": {
+        "noise_sigma_src": 0.603,
+        "noise_sigma_out": 0.4071,
+        "flat_lap_std_src": 4.5744,
+        "flat_lap_std_out": 2.8456,
+        "mc_residual_src": 10.8068,
+        "mc_residual_out": 10.6652
+      },
+      "issues": []
+    },
+    {
+      "tag": "wa_dncnn_face_roi",
+      "profile": "creator",
+      "backend_used": "native_cpp",
+      "neural": {
+        "requested_mode": "dncnn",
+        "selected_model": "dncnn",
+        "scope": "face_roi",
+        "confidence": 0.173,
+        "blend_strength": 0.6,
+        "estimated_vram_mb": 350.0,
+        "activated": true,
+        "reason": "Explicit DnCNN luma denoising requested (scope=face_roi).",
+        "active_provider": "DmlExecutionProvider",
+        "fallback_reason": null
+      },
+      "status": "completed",
+      "frames": "329->329",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 1.3473,
+        "stream_process_encode": 34.994,
+        "audio_mux": 0.7989,
+        "total": 37.6934
+      },
+      "processing_fps": 9.4,
+      "process_rss_mb": 343.1,
+      "peak_vram_mb": 732.0,
+      "inter_disk_mb": 5.73,
+      "quality_temporal": {
+        "noise_sigma_src": 0.603,
+        "noise_sigma_out": 0.5308,
+        "flat_lap_std_src": 4.5744,
+        "flat_lap_std_out": 3.9994,
+        "mc_residual_src": 10.8068,
+        "mc_residual_out": 11.0125
+      },
+      "issues": []
+    },
+    {
+      "tag": "ll360_dncnn_full",
+      "profile": "creator",
+      "backend_used": "native_cpp",
+      "neural": {
+        "requested_mode": "dncnn",
+        "selected_model": "dncnn",
+        "scope": "full_frame",
+        "confidence": 1.0,
+        "blend_strength": 0.6,
+        "estimated_vram_mb": 650.0,
+        "activated": true,
+        "reason": "Explicit DnCNN luma denoising requested (scope=full_frame).",
+        "active_provider": "DmlExecutionProvider",
+        "fallback_reason": null
+      },
+      "status": "completed",
+      "frames": "90->90",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 1.3639,
+        "stream_process_encode": 9.5312,
+        "audio_mux": 0.3364,
+        "total": 11.9836
+      },
+      "processing_fps": 9.44,
+      "process_rss_mb": 365.2,
+      "peak_vram_mb": 685.0,
+      "inter_disk_mb": 1.37,
+      "quality_temporal": {
+        "noise_sigma_src": 5.9895,
+        "noise_sigma_out": 1.0897,
+        "flat_lap_std_src": 21.8031,
+        "flat_lap_std_out": 6.4028,
+        "mc_residual_src": 8.514,
+        "mc_residual_out": 3.3738
+      },
+      "issues": []
+    },
+    {
+      "tag": "vid_dncnn_face_roi",
+      "profile": "creator",
+      "backend_used": "native_cpp",
+      "neural": {
+        "requested_mode": "dncnn",
+        "selected_model": "dncnn",
+        "scope": "face_roi",
+        "confidence": 0.24,
+        "blend_strength": 0.55,
+        "estimated_vram_mb": 350.0,
+        "activated": true,
+        "reason": "Explicit DnCNN luma denoising requested (scope=face_roi).",
+        "active_provider": "DmlExecutionProvider",
+        "fallback_reason": null
+      },
+      "status": "completed",
+      "frames": "220->220",
+      "frame_count_exact": true,
+      "max_pts_error_s": 0.0,
+      "audio_sr": 48000,
+      "timings_s": {
+        "analysis": 2.4304,
+        "stream_process_encode": 18.7098,
+        "audio_mux": 0.9234,
+        "total": 22.8046
+      },
+      "processing_fps": 11.76,
+      "process_rss_mb": 378.4,
+      "peak_vram_mb": 628.0,
+      "inter_disk_mb": 2.3,
+      "quality_temporal": {
+        "noise_sigma_src": 0.3592,
+        "noise_sigma_out": 0.2595,
+        "flat_lap_std_src": 4.6299,
+        "flat_lap_std_out": 3.7313,
+        "mc_residual_src": 3.1195,
+        "mc_residual_out": 2.9312
+      },
+      "issues": []
+    }
+  ],
+  "comparisons": {
+    "whatsapp_dncnn_full": {
+      "triple_video": "E:\\CreatorEngine\\output\\compare_phase5\\whatsapp_dncnn_full_orig_native_neural.mp4",
+      "sheet": "E:\\CreatorEngine\\output\\compare_phase5\\whatsapp_dncnn_full_sheet.png"
+    },
+    "whatsapp_dncnn_face_roi": {
+      "triple_video": "E:\\CreatorEngine\\output\\compare_phase5\\whatsapp_dncnn_face_roi_orig_native_neural.mp4",
+      "sheet": "E:\\CreatorEngine\\output\\compare_phase5\\whatsapp_dncnn_face_roi_sheet.png"
+    },
+    "vid_dncnn_face_roi": {
+      "triple_video": "E:\\CreatorEngine\\output\\compare_phase5\\vid_dncnn_face_roi_orig_native_neural.mp4",
+      "sheet": "E:\\CreatorEngine\\output\\compare_phase5\\vid_dncnn_face_roi_sheet.png"
+    },
+    "ll360_dncnn_full": {
+      "triple_video": "E:\\CreatorEngine\\output\\compare_phase5\\ll360_dncnn_full_orig_native_neural.mp4",
+      "sheet": "E:\\CreatorEngine\\output\\compare_phase5\\ll360_dncnn_full_sheet.png"
+    }
+  }
+}

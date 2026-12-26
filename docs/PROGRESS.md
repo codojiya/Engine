@@ -12,7 +12,14 @@ Updated honestly after processing real phone footage in `E:\CreatorEngine\input\
 - **Phase 2 audit & benchmark**: `docs/PHASE2_AUDIT.md`, `benchmarks/phase2_results.json`
 - **Phase 3 audit & benchmark**: `docs/PHASE3_AUDIT.md`, `benchmarks/phase3_profile.json`, `benchmarks/phase3_results.json`
 - **Phase 4 audit & benchmark**: `docs/PHASE4_AUDIT.md`, `benchmarks/phase4_p3_profile.json`, `benchmarks/phase4_results.json`
-- **Project size**: `1,213.2 MB` (`1.18 GB` / `15 GB` limit)
+- **Phase 5 audit & benchmark**: `docs/PHASE5_AUDIT.md`, `benchmarks/phase5_native_parity.json`, `benchmarks/phase5_results.json`
+- **Project size**: `1,555.52 MB` (`1.52 GB` / `15 GB` limit)
+
+## Phase 5 Status
+- Stabilized native C++ backend (quarter-res block-averaged motion gate, portable AVX2 dispatch, zero external DLLs, separable Gaussian 3×3/5×5 sharpen, exact `CleanGradeNode` CLAHE ordering): **PASS** (`creator_kernels.dll` imports only `KERNEL32.dll` + `msvcrt.dll`; `vid.mp4` `43.88 dB` / `WhatsApp` `41.71 dB` parity; `1080p` `creator` `19.83 fps`, `noise 0.587→0.462`, `mc 2.43→1.26` closing Phase 4 gap!)
+- Lightweight ONNX DirectML integration (`onnxruntime-directml 1.24.4`, `DnCNN` MIT `2.29 MB`, `SCUNet-PSNR` MIT/Apache-2.0 `76.9 MB`): **PASS (evaluated honestly)** — `DnCNN` runs cleanly on DirectML (`9.4 fps`, `≤732 MB` VRAM) and dramatically improves heavy-noise footage (`ll360`: `5.99→1.09`), **but over-smooths clean/moderate real phone portraits** (`vid.mp4`, `WhatsApp`), so kept OFF by default. `SCUNet-PSNR` crashed natively on DirectML `1.24.4` and ran at `9.2 s/tile` on CPU (forced to CPU & excluded from `auto`).
+- Selective neural planner (`engine/effects/neural_restoration.py`): **PASS** (skips clean clips automatically, VRAM guard, feathered `face_roi`, motion-gated anti-flicker, graceful fallback).
+- Honest gaps: only 2 real clips (`480×864` & `848×480`); no real `1080p` window/lowlight/walking clips supplied; RTX 2050 4 GB not physically tested.
 
 ## Phase 4 Status
 - Hardware-independent backend interface (`engine/pipeline/backends.py`: `auto` | `native_cpp` | `cpu_python`): **PASS**

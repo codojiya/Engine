@@ -17,6 +17,8 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | psutil | 7.2.2 | Runtime | BSD-3-Clause | OK |
 | setuptools | 84.2.1 | Build/editable | MIT | Build/dev only |
 | av (PyAV) | 19.1.0 | Runtime | BSD-3-Clause (bundles LGPL FFmpeg DLLs) | OK for offline redistribution |
+| onnxruntime-directml | 1.24.4 | Runtime (optional neural) | MIT | DirectX 12 GPU EP on Windows; zero CUDA toolkit needed |
+| flatbuffers / protobuf / sympy / mpmath | 26.12.11 / 7.37.1 / 1.14.0 / 1.3.0 | Transitive (onnxruntime) | Apache-2.0 / BSD-3-Clause | OK |
 | pytest | 9.2.0 | Dev/QA | MIT | Dev/test only |
 | colorama | 0.4.6 | Transitive (pytest) | BSD-3-Clause | Dev/test only |
 | iniconfig | 2.3.1 | Transitive (pytest) | MIT | Dev/test only |
@@ -60,6 +62,17 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 |---|---|---|---|---|---|
 | `face_detection_yunet.onnx` | `opencv/opencv_zoo` `models/face_detection_yunet/face_detection_yunet_2023mar.onnx` | 232,589 bytes | `8f2383e4dd3cfbb4553ea8718107fc0423210dc964f9f4280604804ed2552fa4` | **MIT** | **Downloaded & verified** |
 | `realesrgan-ncnn-vulkan` (`v0.2.5.0`) + `realesrgan-x4plus` weights | `xinntao/Real-ESRGAN` release `realesrgan-ncnn-vulkan-20220424-windows.zip` | 45,474,481 bytes (zip) | `abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d` | **MIT** (wrapper) / **BSD-3-Clause** (Real-ESRGAN code, weights & ncnn) | **Downloaded for separate test only** |
+| `scunet_color_real_psnr.onnx` (+ `.onnx.data`) | `Heliosoph/scunet-onnx` (upstream `cszn/SCUNet`) | 76,936,854 bytes total | `231be201...4e88c` / `98825ea1...f3feb` | **MIT** (`LICENSE.txt` upstream) / **Apache-2.0** (HF wrapper) | **Downloaded — optional Phase 5 denoiser (OFF by default)** |
+| `dncnn.onnx` (+ `dncnn.data`) | `qualcomm/DnCNN` (`dncnn-onnx-float.zip` v0.70.0) | 2,295,549 bytes (extracted) | `fba6e595...b9d2` (zip) | **MIT** | **Downloaded — optional Phase 5 luma denoiser (OFF by default)** |
+
+Evaluated but **NOT downloaded** in Phase 5 (documented in `docs/PHASE5_AUDIT.md`):
+- `opencv/deblurring_nafnet` (`deblurring_nafnet_2025may.onnx`, ~91.7 MB) — **MIT** (commercial OK; candidate for future deblurring)
+- `FBCNN` (JPEG/compression artifact removal, ~130–288 MB) — **Apache-2.0** (commercial OK)
+- `GFPGAN` (face restoration) — **Apache-2.0** code (audit bundled deps; generative risk on identity)
+- `FastDVDnet` (video denoising) — **GPL-3.0** (copyleft — incompatible with proprietary bundling)
+- `Zero-DCE` (official repo low-light curve CNN) — **CC BY-NC 4.0** (non-commercial)
+- `CodeFormer` (face restoration) — **S-Lab License 1.0** (non-commercial)
+- `SCI` (low-light enhancement) — Research/repo-dependent terms (verify before commercial use)
 
 Planned (not downloaded):
 - `portrait_matte.onnx` (Apache-2.0, verify before download) — not downloaded

@@ -28,9 +28,16 @@ import numpy as np
 import psutil
 
 from engine.audio.enhance import build_audio_filter_chain
-from engine.effects.clean_grade import CleanGradeConfig, CleanGradeNode, build_combined_bgr_lut_u8
+from engine.effects.clean_grade import (
+    CleanGradeConfig,
+    CleanGradeNode,
+    build_combined_bgr_lut_u8,
+    compute_adaptive_sharpen_params,
+    compute_clahe_blend,
+)
 from engine.effects.creator_match import CreatorMatchNode, analyze_reference_image
 from engine.effects.face_lighting import FaceAwareLightingNode
+from engine.effects.neural_restoration import NeuralRestorationNode, plan_selective_neural
 from engine.effects.restoration import RestorationNode, plan_restoration
 from engine.jobs.gpu_lock import gpu_lock
 from engine.jobs.logger import JobLogger
@@ -121,6 +128,9 @@ class PipelineOptions:
     target_aspect: Optional[float] = None  # e.g. 9/16 for vertical
     match_ref_path: Optional[str | Path] = None
     match_intensity: float = 0.70
+    neural_mode: str = "off"  # "off", "auto", "dncnn", "scunet"
+    neural_scope: str = "full_frame"  # "full_frame" or "face_roi"
+    neural_strength: Optional[float] = None
     enable_audio_cleanup: bool = True
     encoder: str = "h264_nvenc"
     nvenc_cq: Optional[int] = None
@@ -296,6 +306,18 @@ def run_canonical_pipeline(
             nodes.append(FaceAwareLightingNode(opts.lighting_preset, strength=opts.lighting_strength))
             node_configs.append(NodeConfig("face_lighting", True, {"preset": opts.lighting_preset, "strength": opts.lighting_strength, "simulated": True}))
 
+        neural_plan = plan_selective_neural(
+            artifacts,
+            requested_mode=opts.neural_mode,
+            scope=opts.neural_scope,
+            strength_override=opts.neural_strength,
+        )
+        neural_node: Optional[NeuralRestorationNode] = None
+        if neural_plan.activated:
+            neural_node = NeuralRestorationNode(neural_plan)
+            nodes.append(neural_node)
+            node_configs.append(NodeConfig("neural_restoration", True, {**neural_plan.to_dict(), "provider": neural_node.active_provider}))
+
         enc_name = _choose_pyav_encoder(opts.encoder)
         plan = ExecutionPlan(
             preset=f"clean_grade:{rprof.name}",
@@ -407,9 +429,9 @@ def run_canonical_pipeline(
                             )
 
                             if native_backend is not None and grade_node is not None:
-                                # Run optional pre-nodes (restoration deblur / subject_lock)
+                                # Run optional pre-nodes (restoration deblur / subject_lock / neural restoration)
                                 for node in nodes:
-                                    if node.name in ("restoration", "subject_lock"):
+                                    if node.name in ("restoration", "subject_lock", "neural_restoration"):
                                         ctx = node.process(ctx, pool)
 
                                 cur = ctx.frame_bgr
@@ -454,48 +476,81 @@ def run_canonical_pipeline(
                                     ema_mask_small = cm if ema_mask_small is None else cv2.addWeighted(ema_mask_small, 1.0 - cfg.face_mask_smoothing, cm, cfg.face_mask_smoothing, 0)
                                     ctx.state["face_mask_small_u8"] = ema_mask_small
 
-                                # Adaptive Sobel threshold + coring (scaled to measured noise & blocking!)
-                                adaptive_gate = int(max(
-                                    cfg.sharpen_edge_gate * 1.4,
-                                    artifacts.noise_sigma * 36.0 + max(0.0, artifacts.blocking_ratio - 1.0) * 48.0,
-                                ))
-                                core_val = int(max(2, round(cfg.sharpen_coring + artifacts.noise_sigma * 2.5)))
+                                # Shared CLAHE activation & noise-adaptive sharpen params (exact parity w/ CleanGradeNode!)
+                                clahe_blend = compute_clahe_blend(cfg, artifacts)
+                                adaptive_gate, core_val = compute_adaptive_sharpen_params(cfg, artifacts)
 
-                                fused_out, is_cut = native_backend.process_frame(
-                                    cur,
-                                    bgr_lut_u8=cached_lut,
-                                    face_lut_u8=grade_node._cached_face_lut if (cfg.enable_face_lift and ema_mask_small is not None) else None,
-                                    face_mask_small_u8=ema_mask_small if cfg.enable_face_lift else None,
-                                    temporal_strength=t_str,
-                                    motion_thresh=16.0,
-                                    saturation=cfg.saturation,
-                                    skin_protect=cfg.skin_protect,
-                                    enable_skin_protect=cfg.enable_skin_protect,
-                                    skin_chroma=None,
-                                    enable_sharpen=cfg.enable_sharpen,
-                                    sharpen_amount=cfg.sharpen_amount,
-                                    sharpen_edge_gate=adaptive_gate,
-                                    sharpen_coring=core_val,
-                                    sharpen_max_delta=int(cfg.sharpen_max_delta),
-                                )
+                                # Optional subject skin chroma ROI tightening (matches CleanGradeNode)
+                                skin_chroma = None
+                                if cfg.enable_skin_protect and ema_bbox is not None:
+                                    fx, fy, bw, bh = ema_bbox
+                                    x1 = max(0, int(fx + bw * 0.25))
+                                    y1 = max(0, int(fy + bh * 0.25))
+                                    x2 = min(fw, int(fx + bw * 0.75))
+                                    y2 = min(fh, int(fy + bh * 0.75))
+                                    if x2 > x1 + 6 and y2 > y1 + 6:
+                                        roi_s = cur[y1:y2:2, x1:x2:2]
+                                        yc = cv2.cvtColor(roi_s, cv2.COLOR_BGR2YCrCb)
+                                        msk = (yc[:, :, 0] >= 25) & (yc[:, :, 0] <= 248) & (yc[:, :, 1] >= 133) & (yc[:, :, 1] <= 173) & (yc[:, :, 2] >= 77) & (yc[:, :, 2] <= 127)
+                                        if np.count_nonzero(msk) > 10:
+                                            skin_chroma = (int(round(float(np.median(yc[:, :, 1][msk])))), int(round(float(np.median(yc[:, :, 2][msk])))))
+
+                                is_cut = False
+                                if clahe_blend > 0.0:
+                                    # Exact CleanGradeNode ordering: temporal+LUT -> CLAHE -> face_lift/skin_sat/sharpen
+                                    pre_u8, is_cut = native_backend.run_temporal_and_lut(
+                                        cur,
+                                        bgr_lut_u8=cached_lut,
+                                        temporal_strength=t_str,
+                                        motion_thresh=16.0,
+                                    )
+                                    lab = cv2.cvtColor(pre_u8, cv2.COLOR_BGR2LAB)
+                                    l_eq = clahe_obj.apply(cv2.GaussianBlur(lab[:, :, 0], (3, 3), 0.7))
+                                    lab[:, :, 0] = cv2.addWeighted(lab[:, :, 0], 1.0 - clahe_blend, l_eq, clahe_blend, 0)
+                                    post_in = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
+                                    fused_out, _ = native_backend.process_frame(
+                                        post_in,
+                                        bgr_lut_u8=cached_lut,
+                                        face_lut_u8=grade_node._cached_face_lut if (cfg.enable_face_lift and ema_mask_small is not None) else None,
+                                        face_mask_small_u8=ema_mask_small if cfg.enable_face_lift else None,
+                                        temporal_strength=0.0,
+                                        motion_thresh=16.0,
+                                        saturation=cfg.saturation,
+                                        skin_protect=cfg.skin_protect,
+                                        enable_skin_protect=cfg.enable_skin_protect,
+                                        skin_chroma=skin_chroma,
+                                        enable_sharpen=cfg.enable_sharpen,
+                                        sharpen_amount=cfg.sharpen_amount,
+                                        sharpen_edge_gate=adaptive_gate,
+                                        sharpen_coring=core_val,
+                                        sharpen_max_delta=int(cfg.sharpen_max_delta),
+                                        skip_td_lut=True,
+                                    )
+                                else:
+                                    fused_out, is_cut = native_backend.process_frame(
+                                        cur,
+                                        bgr_lut_u8=cached_lut,
+                                        face_lut_u8=grade_node._cached_face_lut if (cfg.enable_face_lift and ema_mask_small is not None) else None,
+                                        face_mask_small_u8=ema_mask_small if cfg.enable_face_lift else None,
+                                        temporal_strength=t_str,
+                                        motion_thresh=16.0,
+                                        saturation=cfg.saturation,
+                                        skin_protect=cfg.skin_protect,
+                                        enable_skin_protect=cfg.enable_skin_protect,
+                                        skin_chroma=skin_chroma,
+                                        enable_sharpen=cfg.enable_sharpen,
+                                        sharpen_amount=cfg.sharpen_amount,
+                                        sharpen_edge_gate=adaptive_gate,
+                                        sharpen_coring=core_val,
+                                        sharpen_max_delta=int(cfg.sharpen_max_delta),
+                                    )
                                 if is_cut and idx > 0:
                                     shot_cuts += 1
                                 ctx.frame_bgr = fused_out
 
-                                # Optional noise-adaptive CLAHE only on hazy/flat low-noise clips
-                                if cfg.enable_local_contrast and cfg.local_contrast_strength > 1e-4:
-                                    noise_damp = max(0.0, 1.0 - max(0.0, artifacts.noise_sigma - 0.30) * 1.4)
-                                    if noise_damp > 0.15 and (artifacts.haze_score > 0.20 or artifacts.contrast_std < 46.0):
-                                        blend = min(0.20, cfg.local_contrast_strength * noise_damp * max(artifacts.haze_score, (46.0 - artifacts.contrast_std) / 46.0))
-                                        if blend > 0.03:
-                                            lab = cv2.cvtColor(ctx.frame_bgr, cv2.COLOR_BGR2LAB)
-                                            l_eq = clahe_obj.apply(cv2.GaussianBlur(lab[:, :, 0], (3, 3), 0.7))
-                                            lab[:, :, 0] = cv2.addWeighted(lab[:, :, 0], 1.0 - blend, l_eq, blend, 0)
-                                            ctx.frame_bgr = cv2.cvtColor(lab, cv2.COLOR_LAB2BGR)
-
                                 # Post-nodes (creator_match / face_lighting)
                                 for node in nodes:
-                                    if node.name not in ("restoration", "subject_lock"):
+                                    if node.name not in ("restoration", "subject_lock", "neural_restoration"):
                                         ctx = node.process(ctx, pool)
                             else:
                                 if denoiser is not None:
@@ -587,6 +642,11 @@ def run_canonical_pipeline(
             "border_detected": artifacts.border_detected,
             "guardrail_notes": grade_node.guardrail_notes if grade_node else [],
             "restoration": rest_dec.to_dict() if rest_dec else None,
+            "neural_restoration": {
+                **neural_plan.to_dict(),
+                "active_provider": neural_node.active_provider if neural_node else "none",
+                "fallback_reason": neural_node.fallback_reason if neural_node else None,
+            },
             "verification": qa_rep.to_dict(),
             "plan": plan.to_dict(),
             "analysis": artifacts.to_dict(),
