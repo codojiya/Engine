@@ -32,6 +32,7 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | react / react-dom | ^18.3.1 | MIT | OK |
 | @radix-ui/react-{slider,switch,tabs} | ^1.1.3 / ^1.2.3 | MIT | OK |
 | @tauri-apps/api | ^2.2.0 | MIT / Apache-2.0 | OK |
+| @tauri-apps/plugin-dialog | ^2.x | MIT / Apache-2.0 | OK (native OS open/folder pickers) |
 | framer-motion | ^11.15.0 | MIT | OK |
 | lucide-react | ^0.469.0 | ISC | OK |
 | zustand | ^5.0.2 | MIT | OK |
@@ -42,6 +43,7 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | Crate | Version | Licence | Distribution Notes |
 |---|---|---|---|
 | tauri | 2 | MIT / Apache-2.0 | OK |
+| tauri-plugin-dialog | 2 | MIT / Apache-2.0 | OK (native Windows file/folder dialog) |
 | tauri-build | 2 | MIT / Apache-2.0 | Build-time only |
 | serde / serde_json | 1 | MIT / Apache-2.0 | OK |
 

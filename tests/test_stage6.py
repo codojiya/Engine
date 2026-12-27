@@ -1,4 +1,4 @@
-"""Independent QA tests for Stage 6: Desktop app (Tauri 2 + React + TypeScript + Vite)."""
+"""QA tests for Creator Engine Desktop (Tauri 2 + React + TypeScript + Vite)."""
 
 from __future__ import annotations
 
@@ -26,7 +26,13 @@ REQUIRED_TOKENS = [
     "--font-mono",
 ]
 
-REQUIRED_SCREENS = ["Library", "Review", "Profiles", "Queue", "Settings"]
+REQUIRED_COMPONENTS = [
+    "LibraryPanel.tsx",
+    "PreviewWorkspace.tsx",
+    "InspectorPanel.tsx",
+    "QueueView.tsx",
+    "SettingsView.tsx",
+]
 
 HEX_COLOR_RE = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 
@@ -44,13 +50,14 @@ def dir_size_mb(path: Path) -> float:
     return total_bytes / (1024 * 1024)
 
 
-def test_tokens_css_exists_and_defines_required_tokens() -> None:
+def test_tokens_css_exists_and_defines_light_and_dark_themes() -> None:
     tokens_path = SRC / "styles" / "tokens.css"
     assert tokens_path.is_file(), f"Missing token file: {tokens_path}"
     content = tokens_path.read_text(encoding="utf-8")
 
     missing = [tok for tok in REQUIRED_TOKENS if not re.search(rf"{re.escape(tok)}\s*:", content)]
     assert not missing, f"Missing required design tokens in tokens.css: {missing}"
+    assert '[data-theme="dark"]' in content, "Missing dark theme token definitions"
 
 
 def test_no_hardcoded_hex_colors_in_ts_tsx() -> None:
@@ -83,18 +90,27 @@ def test_no_cloudflare_branding_in_desktop_src_and_index() -> None:
     assert not violations, "Cloudflare branding references found:\n" + "\n".join(violations)
 
 
-def test_all_five_screens_exist_in_app_tsx() -> None:
-    app_path = SRC / "App.tsx"
-    assert app_path.is_file(), f"Missing App.tsx at {app_path}"
-    content = app_path.read_text(encoding="utf-8")
+def test_desktop_workspace_components_and_real_video_playback() -> None:
+    comp_dir = SRC / "components"
+    for fname in REQUIRED_COMPONENTS:
+        fpath = comp_dir / fname
+        assert fpath.is_file(), f"Missing workspace component: {fpath}"
+        assert fpath.stat().st_size > 200, f"Component file too small: {fpath}"
 
-    missing_labels = [name for name in REQUIRED_SCREENS if name not in content]
-    assert not missing_labels, f"Missing screen references in App.tsx: {missing_labels}"
+    preview_text = (comp_dir / "PreviewWorkspace.tsx").read_text(encoding="utf-8")
+    assert "<video" in preview_text, "PreviewWorkspace must use real <video> playback elements"
+    for mode in ("original", "enhanced", "split", "side_by_side"):
+        assert mode in preview_text, f"PreviewWorkspace missing view mode: {mode}"
 
-    missing_components = [
-        f"{name}Screen" for name in REQUIRED_SCREENS if f"function {name}Screen" not in content
-    ]
-    assert not missing_components, f"Missing screen component definitions in App.tsx: {missing_components}"
+
+def test_store_separates_listener_readiness_from_connectivity() -> None:
+    store_text = (SRC / "store" / "useAppStore.ts").read_text(encoding="utf-8")
+    assert "listenerReady" in store_text, "Store must track listenerReady separately from connected"
+    assert "listenerWarning" in store_text, "Store must track listenerWarning separately"
+    # Verify listenerReady is only set to true inside try block AFTER await listenProgress
+    idx_listen = store_text.index("await listenProgress")
+    idx_ready = store_text.index("listenerReady: true")
+    assert idx_ready > idx_listen, "listenerReady must only be marked true after listenProgress succeeds"
 
 
 def test_reduced_motion_and_focus_visible_support() -> None:
@@ -113,6 +129,23 @@ def test_reduced_motion_and_focus_visible_support() -> None:
     )
 
 
+def test_tauri_capabilities_and_acl_minimal() -> None:
+    cap_path = TAURI / "capabilities" / "default.json"
+    assert cap_path.is_file(), f"Missing Tauri v2 capability file: {cap_path}"
+    data = json.loads(cap_path.read_text(encoding="utf-8"))
+    assert data.get("windows") == ["main"], "Capabilities should apply only to the main window"
+    perms = set(data.get("permissions", []))
+    for req in (
+        "core:default",
+        "core:event:allow-listen",
+        "core:event:allow-unlisten",
+        "core:window:allow-set-fullscreen",
+        "dialog:allow-open",
+    ):
+        assert req in perms, f"Missing required minimal capability permission: {req}"
+    assert not any("allow-all" in p or p == "*" for p in perms), "Overly broad permissions forbidden"
+
+
 def test_dist_build_artifacts_exist() -> None:
     index_html = DIST / "index.html"
     assert index_html.is_file(), f"Missing built index.html: {index_html}"
@@ -124,28 +157,22 @@ def test_dist_build_artifacts_exist() -> None:
     assert css_assets, f"No non-empty CSS build assets found in {DIST}"
 
 
-def test_tauri_project_files_and_engine_request_command() -> None:
-    cargo_toml = TAURI / "Cargo.toml"
-    tauri_conf = TAURI / "tauri.conf.json"
-    build_rs = TAURI / "build.rs"
-    main_rs = TAURI / "src" / "main.rs"
+def test_tauri_project_files_and_nonblocking_ipc() -> None:
     lib_rs = TAURI / "src" / "lib.rs"
+    media_rs = TAURI / "src" / "media_server.rs"
+    tauri_conf = TAURI / "tauri.conf.json"
 
-    for path in (cargo_toml, tauri_conf, build_rs, main_rs, lib_rs):
-        assert path.is_file(), f"Missing Tauri file: {path}"
-        assert path.stat().st_size > 0, f"Tauri file is empty: {path}"
+    for path in (lib_rs, media_rs, tauri_conf):
+        assert path.is_file() and path.stat().st_size > 0, f"Missing Tauri file: {path}"
 
     conf_data = json.loads(tauri_conf.read_text(encoding="utf-8"))
-    assert isinstance(conf_data, dict), "tauri.conf.json must parse to a JSON object"
-    assert conf_data.get("productName") == "Creator Engine", (
-        f"Unexpected productName in tauri.conf.json: {conf_data.get('productName')!r}"
-    )
+    assert conf_data.get("productName") == "Creator Engine"
 
     lib_text = lib_rs.read_text(encoding="utf-8")
-    assert "fn engine_request" in lib_text, "src/lib.rs does not define fn engine_request"
-    assert re.search(r"generate_handler!\[[^\]]*\bengine_request\b", lib_text), (
-        "src/lib.rs does not register engine_request in tauri::generate_handler!"
-    )
+    assert "async fn engine_request" in lib_text, "engine_request must be async/non-blocking"
+    assert r"E:\CreatorEngine" not in lib_text, "lib.rs must not hardcode development path E:\\CreatorEngine"
+    for cmd in ("engine_request", "get_runtime_status", "register_media_file", "open_in_system", "reveal_in_explorer"):
+        assert re.search(rf"generate_handler!\[[^\]]*\b{cmd}\b", lib_text), f"Command not registered: {cmd}"
 
 
 def test_project_size_under_limit() -> None:

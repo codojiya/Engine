@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen, UnlistenFn } from "@tauri-apps/api/event";
+import { open } from "@tauri-apps/plugin-dialog";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 
 export interface EngineResponse<T = unknown> {
   id: string;
@@ -26,21 +28,32 @@ export interface ProgressEvent {
   batch_progress?: number;
 }
 
+export interface RuntimeStatus {
+  configured: boolean;
+  engine_root: string | null;
+  python_exe: string | null;
+  source: string | null;
+  sidecar_running: boolean;
+  stderr_tail: string[];
+  error: string | null;
+}
+
 export interface MediaFile {
   name: string;
   path: string;
   size_bytes: number;
   modified_ts: number;
-}
-
-export interface FramePreview {
-  file: string;
-  frame_index: number;
-  total_frames: number;
-  fps: number;
-  width: number;
-  height: number;
-  data_url: string;
+  duration_s?: number;
+  width?: number;
+  height?: number;
+  fps?: number;
+  nb_frames?: number;
+  video_codec?: string;
+  color_space?: string;
+  has_audio?: boolean;
+  audio_sample_rate?: number | null;
+  thumbnail_path?: string;
+  thumbnail_url?: string;
 }
 
 export interface ModeSpec {
@@ -98,20 +111,6 @@ export interface JobItem {
   updated_at: string;
 }
 
-export interface ProfileItem {
-  name: string;
-  description: string;
-  enabled_by_default: boolean;
-  contrast: number;
-  shadows: number;
-  highlights: number;
-  saturation: number;
-  rolloff: number;
-  film_style: string;
-  grain: number;
-  skin_protect: number;
-}
-
 export interface CapabilitiesInfo {
   schema_version: number;
   os: string;
@@ -154,19 +153,29 @@ export interface CapabilitiesInfo {
   packaging_notes: string[];
 }
 
-export interface AnalyzeData {
-  media: {
-    width: number;
-    height: number;
-    fps: number;
-    duration_s: number;
-    nb_frames: number;
-    video_codec: string;
-    color_space: string;
-    has_audio: boolean;
-    audio_sample_rate: number | null;
-  };
-  source_sha256: string;
+export interface DiagnosticsInfo {
+  root: string;
+  log_dir: string;
+  settings_path: string;
+  total_jobs: number;
+  recent_logs: Array<{
+    ts?: string;
+    job_id?: string;
+    level?: string;
+    event?: string;
+    message?: string;
+  }>;
+  capabilities: CapabilitiesInfo;
+}
+
+export interface PreviewClipResult {
+  status: string;
+  source_clip_path: string;
+  enhanced_clip_path: string;
+  start_s: number;
+  duration_s: number;
+  processing_fps?: number;
+  encoder_used?: string;
 }
 
 export interface ProcessReport {
@@ -188,17 +197,6 @@ export interface ProcessReport {
     stream_process_encode: number;
     audio_mux: number;
     total: number;
-  };
-  virtual_cinematographer: {
-    preset: string;
-    matte_provider: string;
-    depth_provider: string;
-  };
-  neural_restoration: {
-    requested_mode: string;
-    selected_model: string;
-    activated: boolean;
-    reason: string;
   };
   framing: {
     lock_mode: string;
@@ -227,7 +225,7 @@ export async function engineRequest<T = unknown>(
       id,
       type: "result",
       ok: false,
-      error: "Python IPC v2 sidecar is only attached inside the Tauri desktop shell.",
+      error: "Desktop engine is only available inside the Creator Engine app.",
       code: "NO_SIDECAR",
     };
   }
@@ -237,6 +235,16 @@ export async function engineRequest<T = unknown>(
   return JSON.parse(raw) as EngineResponse<T>;
 }
 
+export async function getRuntimeStatus(): Promise<RuntimeStatus | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<RuntimeStatus>("get_runtime_status");
+}
+
+export async function registerMediaFile(path: string): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  return invoke<string>("register_media_file", { path });
+}
+
 export async function listenProgress(
   handler: (evt: ProgressEvent) => void
 ): Promise<UnlistenFn | null> {
@@ -244,7 +252,80 @@ export async function listenProgress(
   return listen<ProgressEvent>("engine-progress", (e) => handler(e.payload));
 }
 
+export async function listenEngineStatus(
+  handler: (running: boolean) => void
+): Promise<UnlistenFn | null> {
+  if (!isTauriRuntime()) return null;
+  return listen<{ running: boolean }>("engine-status", (e) => handler(Boolean(e.payload?.running)));
+}
+
+export async function pickVideoFiles(): Promise<string[]> {
+  if (!isTauriRuntime()) return [];
+  const res = await open({
+    multiple: true,
+    directory: false,
+    title: "Import Videos",
+    filters: [
+      { name: "Video Files", extensions: ["mp4", "mov", "mkv", "avi", "m4v", "webm"] },
+    ],
+  });
+  if (!res) return [];
+  return Array.isArray(res) ? res : [res];
+}
+
+export async function pickFolder(title = "Select Folder"): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const res = await open({
+    multiple: false,
+    directory: true,
+    title,
+  });
+  return typeof res === "string" ? res : null;
+}
+
+export async function pickImageFile(): Promise<string | null> {
+  if (!isTauriRuntime()) return null;
+  const res = await open({
+    multiple: false,
+    directory: false,
+    title: "Choose Reference Image",
+    filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp"] }],
+  });
+  return typeof res === "string" ? res : null;
+}
+
+export async function subscribeFileDrop(
+  onDrop: (paths: string[]) => void,
+  onHover?: (hovering: boolean) => void
+): Promise<UnlistenFn | null> {
+  if (!isTauriRuntime()) return null;
+  const win = getCurrentWebviewWindow();
+  return win.onDragDropEvent((event) => {
+    if (event.payload.type === "enter" || event.payload.type === "over") {
+      onHover?.(true);
+    } else if (event.payload.type === "leave") {
+      onHover?.(false);
+    } else if (event.payload.type === "drop") {
+      onHover?.(false);
+      onDrop(event.payload.paths ?? []);
+    }
+  });
+}
+
+export async function toggleWindowFullscreen(): Promise<boolean> {
+  if (!isTauriRuntime()) return false;
+  const win = getCurrentWebviewWindow();
+  const isFull = await win.isFullscreen();
+  await win.setFullscreen(!isFull);
+  return !isFull;
+}
+
 export async function openInSystem(path: string): Promise<void> {
   if (!isTauriRuntime()) return;
   await invoke("open_in_system", { path });
+}
+
+export async function revealInExplorer(path: string): Promise<void> {
+  if (!isTauriRuntime()) return;
+  await invoke("reveal_in_explorer", { path });
 }

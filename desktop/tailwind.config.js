@@ -13,6 +13,8 @@ export default {
         cream: "var(--color-cream)",
         canvas: "var(--color-canvas)",
         subtle: "var(--color-surface-subtle)",
+        elevated: "var(--color-surface-elevated)",
+        hover: "var(--color-surface-hover)",
         ink: {
           DEFAULT: "var(--color-ink)",
           soft: "var(--color-ink-soft)",
@@ -36,9 +38,23 @@ export default {
           ai: "var(--color-domain-ai)",
           sase: "var(--color-domain-sase)",
         },
-        danger: "var(--color-danger)",
-        success: "var(--color-success)",
-        warning: "var(--color-warning)",
+        danger: {
+          DEFAULT: "var(--color-danger)",
+          bg: "var(--color-danger-bg)",
+          border: "var(--color-danger-border)",
+        },
+        success: {
+          DEFAULT: "var(--color-success)",
+          bg: "var(--color-success-bg)",
+        },
+        warning: {
+          DEFAULT: "var(--color-warning)",
+          bg: "var(--color-warning-bg)",
+        },
+        info: {
+          DEFAULT: "var(--color-info)",
+          bg: "var(--color-info-bg)",
+        },
       },
       fontFamily: {
         sans: "var(--font-sans)",

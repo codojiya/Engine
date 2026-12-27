@@ -382,9 +382,11 @@ def _options_from_dict(args: Dict[str, Any]) -> PipelineOptions:
         elif reframe == "16:9":
             target_aspect = 16.0 / 9.0
     mode = args.get("mode", s.mode)
+    # Use project root resolved dynamically relative to this file when preset exists
+    default_preset = Path(__file__).resolve().parent.parent / "data" / "presets" / "clean_grade.json"
     return PipelineOptions(
         mode=mode,
-        preset_path=args.get("preset", r"E:\CreatorEngine\data\presets\clean_grade.json"),
+        preset_path=args.get("preset", str(default_preset)),
         runtime_profile=args.get("profile", "fast" if mode == "auto_enhance" else "creator"),
         backend=args.get("backend", s.backend),
         export_preset=args.get("export_preset", s.export_preset),
@@ -408,6 +410,10 @@ def _options_from_dict(args: Dict[str, Any]) -> PipelineOptions:
         neural_scope=args.get("neural_scope", "full_frame"),
         neural_strength=args.get("neural_strength"),
         enable_audio_cleanup=not bool(args.get("disable_audio_cleanup", not s.enable_audio_cleanup)),
+        exposure_offset=float(args.get("exposure_offset", 0.0)),
+        warmth_offset=float(args.get("warmth_offset", 0.0)),
+        detail_scale=float(args.get("detail_scale", 1.0)),
+        denoise_scale=float(args.get("denoise_scale", 1.0)),
         encoder=args.get("encoder", s.encoder),
         nvenc_cq=args.get("cq"),
         sample_stride=args.get("sample_stride"),
@@ -415,16 +421,261 @@ def _options_from_dict(args: Dict[str, Any]) -> PipelineOptions:
     )
 
 
+def _generate_thumbnail(fp: Path, thumb_dir: Path, max_width: int = 320) -> Dict[str, Any]:
+    """Generate and cache a JPEG thumbnail for any local video file."""
+    import hashlib
+    thumb_dir.mkdir(parents=True, exist_ok=True)
+    st = fp.stat()
+    key = hashlib.sha256(f"{fp.resolve()}|{st.st_size}|{int(st.st_mtime)}|{max_width}".encode("utf-8")).hexdigest()[:16]
+    out_jpg = thumb_dir / f"{key}.jpg"
+    info = probe_media(fp)
+    if not out_jpg.exists():
+        cap = cv2.VideoCapture(str(fp))
+        if not cap.isOpened():
+            raise RuntimeError(f"Could not open video: {fp}")
+        try:
+            total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 1))
+            seek_idx = min(total - 1, max(0, int(total * 0.12)))
+            cap.set(cv2.CAP_PROP_POS_FRAMES, seek_idx)
+            ok, frame = cap.read()
+            if not ok or frame is None:
+                cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                ok, frame = cap.read()
+            if not ok or frame is None:
+                raise RuntimeError(f"Could not read a frame from: {fp}")
+            h, w = frame.shape[:2]
+            if w > max_width:
+                nh = max(2, int(round(h * max_width / w)))
+                frame = cv2.resize(frame, (max_width, nh), interpolation=cv2.INTER_AREA)
+            ok_enc, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
+            if not ok_enc:
+                raise RuntimeError("Thumbnail encoding failed")
+            out_jpg.write_bytes(buf.tobytes())
+        finally:
+            cap.release()
+    from engine.media.probe import _parse_ratio
+    fps_val = _parse_ratio(info.avg_frame_rate) or _parse_ratio(info.r_frame_rate) or 30.0
+    return {
+        "name": fp.name,
+        "path": str(fp.resolve()),
+        "size_bytes": st.st_size,
+        "modified_ts": int(st.st_mtime),
+        "duration_s": round(info.duration_s, 3),
+        "width": info.display_width or info.width,
+        "height": info.display_height or info.height,
+        "fps": round(fps_val, 3),
+        "nb_frames": info.nb_frames or 0,
+        "video_codec": info.video_codec,
+        "color_space": info.color_space or "unknown",
+        "has_audio": info.has_audio,
+        "audio_sample_rate": info.audio_sample_rate,
+        "thumbnail_path": str(out_jpg.resolve()),
+    }
+
+
+def _render_preview_clip(
+    src_path: Path,
+    args: Dict[str, Any],
+    *,
+    cancel_event: threading.Event,
+    on_progress=None,
+) -> Dict[str, Any]:
+    """Extract a short 4-second snippet (with audio) and enhance it with actual selected options."""
+    import hashlib
+    root = Path(__file__).resolve().parent.parent
+    preview_dir = root / "tmp" / "previews"
+    preview_dir.mkdir(parents=True, exist_ok=True)
+    # Keep preview cache small (remove oldest beyond 12 files)
+    existing = sorted(preview_dir.glob("*.mp4"), key=lambda p: p.stat().st_mtime)
+    for old in existing[:-10]:
+        try:
+            old.unlink()
+        except OSError:
+            pass
+
+    info = probe_media(src_path)
+    duration_s = float(args.get("duration_s", 4.0))
+    duration_s = max(1.0, min(8.0, duration_s))
+    start_s = float(args.get("start_s", 0.0))
+    if info.duration_s > duration_s:
+        start_s = max(0.0, min(info.duration_s - duration_s, start_s))
+    else:
+        start_s = 0.0
+        duration_s = max(0.5, info.duration_s)
+
+    key_payload = json.dumps({"p": str(src_path.resolve()), "s": round(start_s, 2), "d": round(duration_s, 2), "a": {k: v for k, v in args.items() if k not in ("id", "file")}}, sort_keys=True)
+    tag = hashlib.sha256(key_payload.encode("utf-8")).hexdigest()[:12]
+    src_slice = preview_dir / f"src_{tag}.mp4"
+    enh_slice = preview_dir / f"enh_{tag}.mp4"
+
+    # Trim with FFmpeg (stream copy video when possible for speed, else fast re-encode)
+    if on_progress:
+        on_progress({"stage": "preparing_preview", "progress": 5.0})
+    cmd = [
+        "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+        "-ss", f"{start_s:.3f}",
+        "-i", str(src_path),
+        "-t", f"{duration_s:.3f}",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16",
+        "-pix_fmt", "yuv420p",
+        "-c:a", "aac", "-b:a", "192k", "-ar", "48000",
+        "-movflags", "+faststart",
+        str(src_slice),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60, check=False)
+    if res.returncode != 0 or not src_slice.exists():
+        raise RuntimeError(f"Failed to prepare preview clip: {res.stderr.strip() or 'ffmpeg error'}")
+
+    if cancel_event.is_set():
+        return {"status": "cancelled"}
+
+    opts = _options_from_dict(args)
+    rep = run_canonical_pipeline(
+        src_slice,
+        enh_slice,
+        opts,
+        cancel_event=cancel_event,
+        on_progress=on_progress,
+    )
+    return {
+        "status": rep.get("status", "completed"),
+        "source_clip_path": str(src_slice.resolve()),
+        "enhanced_clip_path": str(enh_slice.resolve()),
+        "start_s": round(start_s, 3),
+        "duration_s": round(duration_s, 3),
+        "processing_fps": rep.get("processing_fps"),
+        "encoder_used": rep.get("encoder_used"),
+        "timings_s": rep.get("timings_s"),
+    }
+
+
+def _collect_diagnostics(store: JobStore) -> Dict[str, Any]:
+    root = Path(__file__).resolve().parent.parent
+    log_dir = root / "data" / "logs"
+    recent_logs: List[Dict[str, Any]] = []
+    if log_dir.is_dir():
+        files = sorted(log_dir.glob("*.jsonl"), key=lambda p: p.stat().st_mtime, reverse=True)[:5]
+        for lf in files:
+            lines = [ln for ln in lf.read_text(encoding="utf-8", errors="replace").splitlines() if ln.strip()]
+            for ln in lines[-20:]:
+                try:
+                    recent_logs.append(json.loads(ln))
+                except json.JSONDecodeError:
+                    recent_logs.append({"level": "RAW", "message": ln, "job_id": lf.stem})
+    recent_logs.sort(key=lambda x: str(x.get("ts", "")), reverse=True)
+    return {
+        "root": str(root),
+        "log_dir": str(log_dir),
+        "settings_path": str(root / "data" / "settings.json"),
+        "total_jobs": len(store.list_jobs()),
+        "recent_logs": recent_logs[:40],
+        "capabilities": get_runtime_capabilities(),
+    }
+
+
 def run_sidecar() -> int:
-    """Stable IPC v2 JSON Lines loop over stdin/stdout (see docs/IPC_SCHEMA.md)."""
+    """Concurrent, cancellable IPC v2 JSON Lines loop over stdin/stdout."""
+    root = Path(__file__).resolve().parent.parent
+    thumb_dir = root / "tmp" / "thumbs"
+    video_exts = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm"}
     store = JobStore()
     active_cancels: Dict[str, threading.Event] = {}
+    active_lock = threading.Lock()
+    active_state: Dict[str, Any] = {"running": False, "cancel": None, "job_id": None}
     write_lock = threading.Lock()
 
     def _emit(payload: Dict[str, Any]) -> None:
         with write_lock:
             sys.stdout.write(json.dumps(payload) + "\n")
             sys.stdout.flush()
+
+    def _emit_err(req_id: Any, code: str, message: str) -> None:
+        _emit({"id": req_id, "type": "result", "ok": False, "code": code, "error": message})
+
+    def _scan_dir(d: Path, recursive: bool = False) -> List[Dict[str, Any]]:
+        if not d.is_dir():
+            return []
+        it = d.rglob("*") if recursive else d.iterdir()
+        items: List[Dict[str, Any]] = []
+        for p in sorted(it):
+            if p.is_file() and p.suffix.lower() in video_exts:
+                try:
+                    st = p.stat()
+                    items.append({
+                        "name": p.name,
+                        "path": str(p.resolve()),
+                        "size_bytes": st.st_size,
+                        "modified_ts": int(st.st_mtime),
+                    })
+                except OSError:
+                    continue
+        return items
+
+    def _spawn_gpu_job(req_id: Any, cmd: str, args: Dict[str, Any]) -> None:
+        with active_lock:
+            if active_state["running"]:
+                _emit_err(req_id, "GPU_BUSY", "Another video is currently processing. Wait for it to finish or cancel it first.")
+                return
+            cancel_ev = threading.Event()
+            key_id = str(args.get("job_id") or args.get("batch_id") or req_id)
+            active_state["running"] = True
+            active_state["cancel"] = cancel_ev
+            active_state["job_id"] = key_id
+            active_cancels[key_id] = cancel_ev
+
+        def _worker() -> None:
+            def _progress_cb(evt: Dict[str, Any]) -> None:
+                # Also map internal job_id generated inside runner so cancel-by-id works immediately
+                if evt.get("job_id"):
+                    active_cancels[str(evt["job_id"])] = cancel_ev
+                _emit({"id": req_id, "type": "progress", **evt})
+
+            try:
+                if cmd == "process":
+                    opts = _options_from_dict(args)
+                    out_p = args.get("out") or str(Path(load_settings().output_dir) / f"{Path(args['file']).stem}_enhanced{Path(args['file']).suffix}")
+                    data = run_canonical_pipeline(args["file"], out_p, opts, store=store, cancel_event=cancel_ev, on_progress=_progress_cb)
+                elif cmd == "batch":
+                    opts = _options_from_dict(args)
+                    sources = args.get("files") if args.get("files") else args["folder"]
+                    data = run_canonical_batch(
+                        sources,
+                        args.get("out_dir") or load_settings().output_dir,
+                        options=opts,
+                        store=store,
+                        dedupe_by_hash=bool(args.get("dedupe_by_hash", False)),
+                        cancel_event=cancel_ev,
+                        on_progress=_progress_cb,
+                        suffix_tag=str(args.get("suffix_tag", "_enhanced")),
+                    )
+                elif cmd == "preview_clip":
+                    data = _render_preview_clip(Path(args["file"]), args, cancel_event=cancel_ev, on_progress=_progress_cb)
+                elif cmd == "render":
+                    data = cmd_render(args["file"], args.get("out"), store=store)
+                elif cmd == "preview":
+                    data = cmd_preview(args["file"], args.get("out"))
+                elif cmd == "resume":
+                    data = cmd_resume(args["job_id"], store=store)
+                else:
+                    raise ValueError(f"Unsupported background command: {cmd}")
+                _emit({"id": req_id, "type": "result", "ok": True, "data": data})
+            except FileNotFoundError as exc:
+                _emit_err(req_id, "NOT_FOUND", str(exc))
+            except (KeyError, ValueError) as exc:
+                _emit_err(req_id, "INVALID_ARGS", str(exc))
+            except Exception as exc:
+                _emit_err(req_id, "ERROR", str(exc))
+            finally:
+                with active_lock:
+                    active_state["running"] = False
+                    active_state["cancel"] = None
+                    active_state["job_id"] = None
+                    # Clean up entries pointing to this cancel event
+                    stale = [k for k, v in active_cancels.items() if v is cancel_ev]
+                    for k in stale:
+                        active_cancels.pop(k, None)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     for line in sys.stdin:
         raw = line.strip()
@@ -437,15 +688,19 @@ def run_sidecar() -> int:
             cmd = req.get("cmd")
             args = req.get("args") or {}
 
-            def _progress_cb(evt: Dict[str, Any], _rid: Any = req_id) -> None:
-                _emit({"id": _rid, "type": "progress", **evt})
+            # Heavy GPU jobs run on a dedicated worker thread so stdin stays responsive!
+            if cmd in ("process", "batch", "preview_clip", "render", "preview", "resume"):
+                _spawn_gpu_job(req_id, cmd, args)
+                continue
 
             if cmd == "ping":
-                data: Any = {"status": "pong", "schema_version": 2}
+                data: Any = {"status": "pong", "schema_version": 2, "busy": bool(active_state["running"])}
             elif cmd == "capabilities":
                 data = get_runtime_capabilities()
             elif cmd == "env_info":
                 data = run_env_check()
+            elif cmd == "diagnostics":
+                data = _collect_diagnostics(store)
             elif cmd == "settings_get":
                 data = load_settings().to_dict()
             elif cmd == "settings_set":
@@ -461,25 +716,33 @@ def run_sidecar() -> int:
             elif cmd == "analyze":
                 data = cmd_analyze(args["file"])
             elif cmd == "media_list":
-                exts = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm"}
-                def _scan(d: Path) -> List[Dict[str, Any]]:
-                    if not d.is_dir():
-                        return []
-                    items = []
-                    for p in sorted(d.iterdir()):
-                        if p.is_file() and p.suffix.lower() in exts:
-                            st = p.stat()
-                            items.append({
-                                "name": p.name,
-                                "path": str(p.resolve()),
-                                "size_bytes": st.st_size,
-                                "modified_ts": int(st.st_mtime),
-                            })
-                    return items
                 data = {
-                    "input": _scan(Path(args.get("input_dir", r"E:\CreatorEngine\input"))),
-                    "output": _scan(Path(args.get("output_dir", load_settings().output_dir))),
+                    "input": _scan_dir(Path(args.get("input_dir", str(root / "input")))),
+                    "output": _scan_dir(Path(args.get("output_dir", load_settings().output_dir))),
                 }
+            elif cmd == "scan_folder":
+                folder = Path(args["folder"])
+                if not folder.is_dir():
+                    raise FileNotFoundError(f"Folder not found: {folder}")
+                data = {"folder": str(folder.resolve()), "files": _scan_dir(folder, recursive=bool(args.get("recursive", False)))}
+            elif cmd == "thumbnail":
+                fp = Path(args["file"])
+                if not fp.exists():
+                    raise FileNotFoundError(f"Video not found: {fp}")
+                data = _generate_thumbnail(fp, thumb_dir, max_width=int(args.get("max_width", 320)))
+            elif cmd == "probe_files":
+                probed: List[Dict[str, Any]] = []
+                errors: List[Dict[str, str]] = []
+                for p_str in args.get("files", []):
+                    fp = Path(str(p_str))
+                    if not fp.exists() or not fp.is_file():
+                        errors.append({"path": str(p_str), "error": "File not found."})
+                        continue
+                    try:
+                        probed.append(_generate_thumbnail(fp, thumb_dir, max_width=int(args.get("max_width", 320))))
+                    except Exception as exc:
+                        errors.append({"path": str(fp), "error": str(exc)})
+                data = {"files": probed, "errors": errors}
             elif cmd == "frame_preview":
                 import base64
                 fp = Path(args["file"])
@@ -489,12 +752,14 @@ def run_sidecar() -> int:
                 cap = cv2.VideoCapture(str(fp))
                 if not cap.isOpened():
                     raise RuntimeError(f"Failed to open video: {fp}")
-                total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 1))
-                fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
-                idx = max(0, min(total - 1, int(args.get("frame_index", total // 2))))
-                cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
-                ok, frame = cap.read()
-                cap.release()
+                try:
+                    total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 1))
+                    fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+                    idx = max(0, min(total - 1, int(args.get("frame_index", total // 2))))
+                    cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+                    ok, frame = cap.read()
+                finally:
+                    cap.release()
                 if not ok or frame is None:
                     raise RuntimeError(f"Failed to decode frame {idx} from {fp}")
                 h, w = frame.shape[:2]
@@ -513,69 +778,39 @@ def run_sidecar() -> int:
                     "height": h,
                     "data_url": "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii"),
                 }
-            elif cmd == "process":
-                cancel_ev = threading.Event()
-                if args.get("job_id"):
-                    active_cancels[args["job_id"]] = cancel_ev
-                opts = _options_from_dict(args)
-                out_p = args.get("out") or str(Path(load_settings().output_dir) / f"{Path(args['file']).stem}_enhanced{Path(args['file']).suffix}")
-                try:
-                    data = run_canonical_pipeline(args["file"], out_p, opts, store=store, cancel_event=cancel_ev, on_progress=_progress_cb)
-                finally:
-                    if args.get("job_id"):
-                        active_cancels.pop(args["job_id"], None)
-            elif cmd == "render":
-                data = cmd_render(args["file"], args.get("out"), store=store)
-            elif cmd == "preview":
-                data = cmd_preview(args["file"], args.get("out"))
-            elif cmd == "batch":
-                cancel_ev = threading.Event()
-                bid = args.get("batch_id", "active_batch")
-                active_cancels[bid] = cancel_ev
-                opts = _options_from_dict(args)
-                try:
-                    data = cmd_batch(
-                        args["folder"],
-                        output_dir=args.get("out_dir"),
-                        options=opts,
-                        store=store,
-                        dedupe_by_hash=bool(args.get("dedupe_by_hash", False)),
-                        cancel_event=cancel_ev,
-                        on_progress=_progress_cb,
-                    )
-                finally:
-                    active_cancels.pop(bid, None)
-            elif cmd == "resume":
-                data = cmd_resume(args["job_id"], store=store)
             elif cmd == "jobs_list":
                 data = {"jobs": store.list_jobs(status=args.get("status"))}
             elif cmd == "job_status":
                 job = store.get_job(args["job_id"])
                 if not job:
-                    _emit({"id": req_id, "type": "result", "ok": False, "code": "NOT_FOUND", "error": f"Job not found: {args['job_id']}"})
+                    _emit_err(req_id, "NOT_FOUND", f"Job not found: {args['job_id']}")
                     continue
                 data = {"job": job}
             elif cmd == "job_cancel":
-                jid = args["job_id"]
-                if jid in active_cancels:
-                    active_cancels[jid].set()
-                if "active_batch" in active_cancels:
-                    active_cancels["active_batch"].set()
-                job = store.update_job(jid, status="cancelled", stage="cancelled")
-                data = {"job": job, "signalled": jid in active_cancels}
+                jid = str(args.get("job_id") or "")
+                signalled = False
+                with active_lock:
+                    if jid and jid in active_cancels:
+                        active_cancels[jid].set()
+                        signalled = True
+                    elif active_state["cancel"] is not None:
+                        active_state["cancel"].set()
+                        signalled = True
+                job = store.update_job(jid, status="cancelled", stage="cancelled") if (jid and store.get_job(jid)) else None
+                data = {"job": job, "signalled": signalled}
             elif cmd == "profiles_list":
                 ps = ProfileStore()
                 data = {"profiles": [p.to_dict() for p in ps.list_profiles()]}
             else:
-                _emit({"id": req_id, "type": "result", "ok": False, "code": "UNKNOWN_CMD", "error": f"Unknown command: {cmd}"})
+                _emit_err(req_id, "UNKNOWN_CMD", f"Unknown command: {cmd}")
                 continue
             _emit({"id": req_id, "type": "result", "ok": True, "data": data})
         except FileNotFoundError as exc:
-            _emit({"id": req_id, "type": "result", "ok": False, "code": "NOT_FOUND", "error": str(exc)})
+            _emit_err(req_id, "NOT_FOUND", str(exc))
         except (KeyError, ValueError) as exc:
-            _emit({"id": req_id, "type": "result", "ok": False, "code": "INVALID_ARGS", "error": str(exc)})
+            _emit_err(req_id, "INVALID_ARGS", str(exc))
         except Exception as exc:
-            _emit({"id": req_id, "type": "result", "ok": False, "code": "ERROR", "error": str(exc)})
+            _emit_err(req_id, "ERROR", str(exc))
     return 0
 
 

@@ -9,12 +9,12 @@ body,
 #root {
   height: 100%;
   margin: 0;
+  overflow: hidden;
   background-color: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
-  font-size: 15px;
-  line-height: 19.2px;
-  letter-spacing: -0.04px;
+  font-size: 13px;
+  line-height: 1.4;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -25,7 +25,7 @@ body,
 
 *:focus-visible {
   outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
+  outline-offset: 1px;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -38,159 +38,221 @@ body,
   }
 }
 
-/* Annotated voice: monospace carries all metadata, captions, and small-caps labels */
-.mono-label {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 400;
-  line-height: 18px;
-  color: var(--color-muted);
+/* Custom subtle scrollbars for desktop panels */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-hairline-strong);
+  border-radius: 4px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-muted);
+  border: 2px solid transparent;
+  background-clip: content-box;
 }
 
-.display-lg {
-  font-family: var(--font-sans);
-  font-size: 40px;
-  font-weight: 500;
-  line-height: 42px;
-  letter-spacing: -1.1px;
-}
-
-.display-md {
-  font-family: var(--font-sans);
-  font-size: 28px;
-  font-weight: 500;
-  line-height: 31px;
-  letter-spacing: -0.7px;
-}
-
-/* Hairline-only flat card (zero shadow) */
-.card-hairline {
-  background-color: var(--color-canvas);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-lg);
-}
-
-/* Signature orange emphasis block */
-.card-brand {
-  background-color: var(--color-brand);
-  color: var(--color-cream);
-  border-radius: var(--radius-lg);
-}
-
-/* Cream pill CTA for orange surfaces (signature figure-ground inversion) */
-.btn-cream-pill {
-  background-color: var(--color-cream);
-  color: var(--color-ink);
+/* Compact range slider matching desktop aesthetic */
+input[type="range"].ce-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
   border-radius: var(--radius-full);
-  padding: 10px 22px;
-  height: 44px;
-  font-size: 15px;
-  font-weight: 500;
-  letter-spacing: -0.15px;
-  border: none;
-  box-shadow: var(--shadow-cta);
-  transition: background-color 140ms ease, color 140ms ease;
+  background: var(--color-hairline-strong);
+  cursor: pointer;
 }
-.btn-cream-pill:hover:not(:disabled) {
-  background-color: var(--color-brand-hover);
-  color: var(--color-cream);
+input[type="range"].ce-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: var(--radius-full);
+  background: var(--color-brand);
+  border: 2px solid var(--color-canvas);
+  box-shadow: 0 0 0 1px var(--color-brand);
+  transition: transform 100ms ease;
 }
-.btn-cream-pill:disabled {
-  opacity: 0.6;
+input[type="range"].ce-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.1);
+}
+input[type="range"].ce-slider:disabled {
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
-/* Primary action pill on white canvas */
-.btn-primary {
+/* Typography helpers */
+.label-caps {
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.mono-meta {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Panels & Controls */
+.ce-panel {
+  background-color: var(--color-canvas);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-md);
+}
+
+.ce-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   background-color: var(--color-brand);
   color: var(--color-cream);
-  border-radius: var(--radius-full);
-  padding: 8px 20px;
-  height: 40px;
-  font-size: 14px;
+  border: 1px solid var(--color-brand);
+  border-radius: var(--radius-sm);
+  padding: 0 12px;
+  height: 32px;
+  font-size: 12.5px;
   font-weight: 500;
-  letter-spacing: -0.14px;
-  border: none;
   box-shadow: var(--shadow-cta);
-  transition: background-color 140ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease;
+  cursor: pointer;
 }
-.btn-primary:hover:not(:disabled) {
+.ce-btn-primary:hover:not(:disabled) {
   background-color: var(--color-brand-hover);
+  border-color: var(--color-brand-hover);
 }
-.btn-primary:disabled {
+.ce-btn-primary:disabled {
   background-color: var(--color-disabled-bg);
+  border-color: var(--color-hairline);
   color: var(--color-disabled-text);
   box-shadow: none;
   cursor: not-allowed;
 }
 
-/* Secondary white hairline button (6px radius) */
-.btn-secondary {
-  background-color: var(--color-canvas);
+.ce-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: var(--color-surface-elevated);
   color: var(--color-ink);
   border: 1px solid var(--color-hairline-strong);
-  border-radius: var(--radius-md);
-  padding: 7px 14px;
-  height: 36px;
-  font-size: 14px;
+  border-radius: var(--radius-sm);
+  padding: 0 10px;
+  height: 30px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: -0.14px;
-  transition: background-color 140ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease;
+  cursor: pointer;
 }
-.btn-secondary:hover:not(:disabled) {
-  background-color: var(--color-surface-subtle);
+.ce-btn-secondary:hover:not(:disabled) {
+  background-color: var(--color-surface-hover);
 }
-.btn-secondary:disabled {
+.ce-btn-secondary:disabled {
   color: var(--color-disabled-text);
   cursor: not-allowed;
 }
 
-/* Category/mode pill tab */
-.tab-pill {
-  background-color: var(--color-canvas);
-  color: var(--color-ink);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-full);
-  padding: 7px 16px;
-  height: 36px;
-  font-size: 14px;
+.ce-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  background-color: transparent;
+  color: var(--color-ink-soft);
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  padding: 0 8px;
+  height: 28px;
+  font-size: 12px;
   font-weight: 500;
-  letter-spacing: -0.12px;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 100ms ease, color 100ms ease;
+  cursor: pointer;
 }
-.tab-pill:hover:not([data-active="true"]) {
-  background-color: var(--color-surface-subtle);
+.ce-btn-ghost:hover:not(:disabled) {
+  background-color: var(--color-surface-hover);
+  color: var(--color-ink);
 }
-.tab-pill[data-active="true"] {
-  background-color: var(--color-brand);
-  color: var(--color-cream);
-  border-color: var(--color-brand);
+.ce-btn-ghost[data-active="true"] {
+  background-color: var(--color-surface-active);
+  color: var(--color-ink);
 }
 
-/* Form text input / select (3px radius, 2px border on focus, zero glow) */
-.input-flat {
+.ce-input {
   background-color: var(--color-canvas);
   color: var(--color-ink);
   border: 1px solid var(--color-hairline-strong);
   border-radius: var(--radius-xs);
-  padding: 8px 12px;
-  height: 38px;
-  font-size: 14px;
+  padding: 0 8px;
+  height: 30px;
+  font-size: 12px;
   outline: none;
+  width: 100%;
 }
-.input-flat:focus {
-  border-width: 2px;
-  border-color: var(--color-ink);
-  padding: 7px 11px;
+.ce-input:focus {
+  border-color: var(--color-brand);
 }
 
-/* Domain chips (3px radius, mono voice, product-domain accents only) */
-.domain-chip {
-  font-family: var(--font-mono);
-  font-size: 11px;
-  line-height: 16px;
-  padding: 2px 6px;
-  border-radius: var(--radius-xs);
+.ce-seg {
+  display: inline-flex;
+  background-color: var(--color-surface-subtle);
   border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+.ce-seg-item {
+  height: 24px;
+  padding: 0 10px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: var(--radius-xs);
+  color: var(--color-muted);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color 100ms ease, color 100ms ease;
+}
+.ce-seg-item:hover:not([data-active="true"]) {
+  color: var(--color-ink);
+}
+.ce-seg-item[data-active="true"] {
   background-color: var(--color-canvas);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-cta);
+}
+
+/* Resizable vertical panel handle */
+.ce-splitter {
+  width: 5px;
+  flex-shrink: 0;
+  cursor: col-resize;
+  background: transparent;
+  position: relative;
+  transition: background-color 120ms ease;
+}
+.ce-splitter::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 2px;
+  width: 1px;
+  background: var(--color-hairline);
+}
+.ce-splitter:hover::after,
+.ce-splitter[data-dragging="true"]::after {
+  left: 1px;
+  width: 3px;
+  background: var(--color-brand);
 }

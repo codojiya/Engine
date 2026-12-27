@@ -44,6 +44,7 @@ class CleanGradeConfig:
     audio_sample_rate: int = 48000
     nvenc_cq: int = 18
     wb_strength: float = 0.45
+    exposure_offset: float = 0.0
     enable_local_contrast: bool = True
     enable_sharpen: bool = True
     enable_face_lift: bool = True
@@ -273,6 +274,8 @@ class CleanGradeNode(PipelineNode):
             ev_frame = max(-0.18, min(0.18, float(np.log2(m_lo / max(self._ema_p50, 1.0))) * 0.45))
         elif self._ema_p50 > m_hi:
             ev_frame = max(-0.18, min(0.18, float(np.log2(m_hi / max(self._ema_p50, 1.0))) * 0.45))
+        if abs(self.cfg.exposure_offset) > 1e-4:
+            ev_frame = max(-0.65, min(0.65, ev_frame + self.cfg.exposure_offset))
 
         # 1. Combined Tone + Robust WB + Warmth via single cv2.LUT (13.5x faster!)
         lut_key = (int(round(black_lift * 10)), int(round(ev_frame * 200)))

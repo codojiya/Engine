@@ -145,6 +145,10 @@ class PipelineOptions:
     neural_scope: str = "full_frame"  # "full_frame" or "face_roi"
     neural_strength: Optional[float] = None
     enable_audio_cleanup: bool = True
+    exposure_offset: float = 0.0  # additive EV offset (-0.5..+0.5)
+    warmth_offset: float = 0.0  # additive warmth shift (-0.04..+0.04)
+    detail_scale: float = 1.0  # sharpen multiplier (0.0..2.0)
+    denoise_scale: float = 1.0  # temporal/spatial denoise multiplier (0.0..2.0)
     encoder: str = "h264_nvenc"
     nvenc_cq: Optional[int] = None
     sample_stride: Optional[int] = None
@@ -323,6 +327,16 @@ def run_canonical_pipeline(
         if eff_cinema and eff_cinema.strip().lower() != "none":
             active_cinema_preset = get_cinema_preset(eff_cinema, artifacts)
             apply_cinema_preset_to_grade_cfg(cfg, active_cinema_preset)
+        # Apply optional user creative slider overrides (neutral defaults = unchanged)
+        if abs(opts.exposure_offset) > 1e-4:
+            cfg.exposure_offset = max(-0.5, min(0.5, float(opts.exposure_offset)))
+        if abs(opts.warmth_offset) > 1e-4:
+            cfg.warmth_midtones = max(-0.05, min(0.08, cfg.warmth_midtones + float(opts.warmth_offset)))
+        if abs(opts.detail_scale - 1.0) > 1e-4:
+            d_s = max(0.0, min(2.0, float(opts.detail_scale)))
+            cfg.sharpen_amount = round(cfg.sharpen_amount * d_s, 4)
+            if d_s <= 0.01:
+                cfg.enable_sharpen = False
         cq = eff_cq_override if eff_cq_override is not None else cfg.nvenc_cq
         audio_sr = artifacts.audio_sample_rate or cfg.audio_sample_rate
 
@@ -436,6 +450,12 @@ def run_canonical_pipeline(
         if rprof.enable_temporal_denoise and rest_dec and (rest_dec.denoise_enabled or rest_dec.deblock_enabled):
             t_str = min(0.42, 0.16 + artifacts.noise_sigma * 0.08 + max(0.0, artifacts.blocking_ratio - 1.0) * 0.22)
             s_str = min(0.24, 0.08 + artifacts.noise_sigma * 0.05) if rprof.enable_spatial_denoise else 0.0
+        if abs(opts.denoise_scale - 1.0) > 1e-4:
+            dn_s = max(0.0, min(2.0, float(opts.denoise_scale)))
+            t_str = min(0.50, t_str * dn_s)
+            s_str = min(0.35, s_str * dn_s)
+            if t_str == 0.0 and dn_s > 1.05:
+                t_str = min(0.35, 0.14 * (dn_s - 0.5))
 
         denoiser: Optional[_MotionGatedTemporalDenoiser] = None
         if native_backend is None and (t_str > 0.0 or s_str > 0.0):
@@ -534,6 +554,8 @@ def run_canonical_pipeline(
                                     ev_f = max(-0.18, min(0.18, float(np.log2(m_lo / max(ema_p50, 1.0))) * 0.45))
                                 elif ema_p50 > m_hi:
                                     ev_f = max(-0.18, min(0.18, float(np.log2(m_hi / max(ema_p50, 1.0))) * 0.45))
+                                if abs(cfg.exposure_offset) > 1e-4:
+                                    ev_f = max(-0.65, min(0.65, ev_f + cfg.exposure_offset))
                                 lut_key = (int(round(native_black_lift * 10)), int(round(ev_f * 200)))
                                 if lut_key != cached_lut_key or cached_lut is None:
                                     wb_s = cfg.wb_strength if artifacts.color_cast_strength > 0.02 else 0.0
