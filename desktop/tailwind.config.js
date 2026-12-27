@@ -12,15 +12,29 @@ export default {
         },
         cream: "var(--color-cream)",
         canvas: "var(--color-canvas)",
+        subtle: "var(--color-surface-subtle)",
         ink: {
           DEFAULT: "var(--color-ink)",
           soft: "var(--color-ink-soft)",
         },
         muted: "var(--color-muted)",
-        hairline: "var(--color-hairline)",
+        "nav-muted": "var(--color-nav-muted)",
+        hairline: {
+          DEFAULT: "var(--color-hairline)",
+          strong: "var(--color-hairline-strong)",
+        },
         preview: {
           bg: "var(--color-preview-bg)",
           surface: "var(--color-preview-surface)",
+          border: "var(--color-preview-border)",
+          text: "var(--color-preview-text)",
+          muted: "var(--color-preview-muted)",
+        },
+        domain: {
+          compute: "var(--color-domain-compute)",
+          storage: "var(--color-domain-storage)",
+          ai: "var(--color-domain-ai)",
+          sase: "var(--color-domain-sase)",
         },
         danger: "var(--color-danger)",
         success: "var(--color-success)",
@@ -31,6 +45,7 @@ export default {
         mono: "var(--font-mono)",
       },
       borderRadius: {
+        none: "var(--radius-none)",
         xs: "var(--radius-xs)",
         sm: "var(--radius-sm)",
         md: "var(--radius-md)",

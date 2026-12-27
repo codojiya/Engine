@@ -67,6 +67,8 @@ Error:
 | `export_presets_list` | `{}` | `{ "export_presets": [ExportPreset, ...] }` |
 | `profiles_list` | `{}` | `{ "profiles": [...] }` (saved `ProfileStore` profiles) |
 | `analyze` | `{ "file": "..." }` | `{ "media", "source_sha256", "plan" }` |
+| `media_list` | `{ "input_dir"?, "output_dir"? }` | `{ "input": [...], "output": [...] }` real files with sizes & mtimes |
+| `frame_preview` | `{ "file", "frame_index"?, "max_width"? }` | Real decoded JPEG `data_url`, dimensions, `total_frames`, `fps` |
 | `process` | `{ "file", "out"?, "job_id"?, "mode"?, ...all CLI options }` | Full canonical pipeline report (emits `progress` events) |
 | `batch` | `{ "folder", "out_dir"?, "batch_id"?, "dedupe_by_hash"?, ...options }` | Batch summary report (emits `progress` events) |
 | `render` | `{ "file", "out"? }` | Passthrough render report |

@@ -460,6 +460,59 @@ def run_sidecar() -> int:
                 data = {"export_presets": [p.to_dict() for p in EXPORT_PRESETS.values()]}
             elif cmd == "analyze":
                 data = cmd_analyze(args["file"])
+            elif cmd == "media_list":
+                exts = {".mp4", ".mov", ".mkv", ".avi", ".m4v", ".webm"}
+                def _scan(d: Path) -> List[Dict[str, Any]]:
+                    if not d.is_dir():
+                        return []
+                    items = []
+                    for p in sorted(d.iterdir()):
+                        if p.is_file() and p.suffix.lower() in exts:
+                            st = p.stat()
+                            items.append({
+                                "name": p.name,
+                                "path": str(p.resolve()),
+                                "size_bytes": st.st_size,
+                                "modified_ts": int(st.st_mtime),
+                            })
+                    return items
+                data = {
+                    "input": _scan(Path(args.get("input_dir", r"E:\CreatorEngine\input"))),
+                    "output": _scan(Path(args.get("output_dir", load_settings().output_dir))),
+                }
+            elif cmd == "frame_preview":
+                import base64
+                fp = Path(args["file"])
+                if not fp.exists():
+                    raise FileNotFoundError(f"Video not found: {fp}")
+                max_w = int(args.get("max_width", 960))
+                cap = cv2.VideoCapture(str(fp))
+                if not cap.isOpened():
+                    raise RuntimeError(f"Failed to open video: {fp}")
+                total = max(1, int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 1))
+                fps = float(cap.get(cv2.CAP_PROP_FPS) or 30.0)
+                idx = max(0, min(total - 1, int(args.get("frame_index", total // 2))))
+                cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+                ok, frame = cap.read()
+                cap.release()
+                if not ok or frame is None:
+                    raise RuntimeError(f"Failed to decode frame {idx} from {fp}")
+                h, w = frame.shape[:2]
+                if w > max_w:
+                    nh = max(2, int(round(h * max_w / w)))
+                    frame = cv2.resize(frame, (max_w, nh), interpolation=cv2.INTER_AREA)
+                ok_enc, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 88])
+                if not ok_enc:
+                    raise RuntimeError("JPEG encode failed")
+                data = {
+                    "file": str(fp.resolve()),
+                    "frame_index": idx,
+                    "total_frames": total,
+                    "fps": round(fps, 3),
+                    "width": w,
+                    "height": h,
+                    "data_url": "data:image/jpeg;base64," + base64.b64encode(buf.tobytes()).decode("ascii"),
+                }
             elif cmd == "process":
                 cancel_ev = threading.Event()
                 if args.get("job_id"):
