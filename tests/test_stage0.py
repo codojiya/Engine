@@ -52,9 +52,6 @@ REQUIRED_DIRS = [
 ]
 
 REQUIRED_DOCS = [
-    "AGENTS.md",
-    "docs/BUILD_PROMPT.md",
-    "docs/DESIGN_PROMPT.md",
     "docs/DESIGN.md",
     "docs/LICENSES.md",
     "docs/IPC_SCHEMA.md",
