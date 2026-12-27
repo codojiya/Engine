@@ -35,6 +35,7 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | framer-motion | ^11.15.0 | MIT | OK |
 | lucide-react | ^0.469.0 | ISC | OK |
 | zustand | ^5.0.2 | MIT | OK |
+| @tauri-apps/cli | ^2.13.1 (dev) | MIT / Apache-2.0 | Build-time only (NSIS/MSI bundler) |
 | vite / typescript / tailwindcss / postcss / autoprefixer | dev | MIT / Apache-2.0 | Build-time only |
 
 ## Rust / Tauri Crates (`E:\CreatorEngine\desktop\src-tauri\Cargo.toml`)
