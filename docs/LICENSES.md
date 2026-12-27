@@ -30,7 +30,7 @@ Every dependency, external binary, font, and model weight used by Creator Engine
 | Package | Range | Licence | Distribution Notes |
 |---|---|---|---|
 | react / react-dom | ^18.3.1 | MIT | OK |
-| @radix-ui/react-{slider,switch,tabs} | ^1.1.3 / ^1.2.3 | MIT | OK |
+| @radix-ui/react-switch | ^1.1.3 | MIT | OK |
 | @tauri-apps/api | ^2.2.0 | MIT / Apache-2.0 | OK |
 | @tauri-apps/plugin-dialog | ^2.x | MIT / Apache-2.0 | OK (native OS open/folder pickers) |
 | framer-motion | ^11.15.0 | MIT | OK |

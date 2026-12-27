@@ -8,10 +8,7 @@ deblurring strictly behind a confidence threshold. Optional neural SR remains op
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass
-from typing import List, Optional
-
-import cv2
-import numpy as np
+from typing import List
 
 from engine.effects.restore_advanced import apply_motion_deblur
 from engine.pipeline.nodes import AnalysisArtifacts, BoundedBufferPool, FrameContext, PipelineNode

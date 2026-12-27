@@ -12,7 +12,6 @@ Key guarantees:
 
 from __future__ import annotations
 
-import json
 import shutil
 import subprocess
 import threading
@@ -45,10 +44,9 @@ from engine.export.presets import get_export_preset
 from engine.jobs.gpu_lock import gpu_lock
 from engine.jobs.logger import JobLogger
 from engine.jobs.store import JobStore
-from engine.media.hashes import sha256_file
 from engine.media.probe import probe_media
 from engine.pipeline.analysis_pass import analyze_video_streaming, interpolate_track_states
-from engine.pipeline.backends import NativeCppBackend, get_backend_capabilities, select_backend
+from engine.pipeline.backends import NativeCppBackend, select_backend
 from engine.pipeline.modes import get_processing_mode
 from engine.pipeline.profiles import get_runtime_profile
 from engine.pipeline.nodes import (

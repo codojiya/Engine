@@ -41,7 +41,6 @@ struct RuntimeStatus {
 struct SidecarInner {
     child: Child,
     stdin: ChildStdin,
-    runtime: RuntimePaths,
 }
 
 struct SidecarState {
@@ -253,7 +252,6 @@ fn ensure_sidecar(app: &AppHandle, state: &SidecarState) -> Result<(), String> {
     *guard = Some(SidecarInner {
         child,
         stdin,
-        runtime,
     });
     let _ = app.emit("engine-status", serde_json::json!({ "running": true }));
     Ok(())

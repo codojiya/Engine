@@ -7,7 +7,7 @@ from typing import Dict, List, Optional
 import cv2
 import numpy as np
 
-from engine.tracking.subject import Detection, SubjectTracker, Track
+from engine.tracking.subject import Detection, SubjectTracker
 
 
 def compute_mouth_motion_energy(
